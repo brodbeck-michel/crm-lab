@@ -7971,6 +7971,11 @@ mesma chave `x-api-key` da D-337). Ela traz **todas** as requisições, uma por 
 
 O envelope é diferente do de orçamentos: `success`/`error`, paginação por `cursor`, no máximo 1 dia
 por chamada e 1.000 por página. Escopo fechado com o dono do produto em 27/11/2026.
+
+**Adendo 29/11/2026 (teste com a chave de produção):** página de 1.000 (ou 100) num dia cheio
+volta `500 ERRO_INTERNO`; página de 20 funciona e leva uns 17 s. O cliente pede 20 por página e
+espera até 60 s. A carga inicial desde 01/01/2026 fica na casa de horas (perto de 30 mil
+requisições), roda uma vez e retoma de onde parou se cair.
 **Decisão:**
 1. **Fonte única do faturamento por médico.** O relatório por médico em Resultados
    (`GET /lis-budgets/by-doctor`), o top 10 do PDF Executivo, o Excel por médico (CRMLAB-199), a

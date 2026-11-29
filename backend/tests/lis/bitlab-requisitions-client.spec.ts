@@ -67,7 +67,7 @@ describe('createBitlabRequisitionsClient', () => {
 
     expect(seen[0]?.url).toBe('https://api.bitlab.net.br/homologacao/requisicoes/consulta');
     expect((seen[0]?.init.headers as Record<string, string>)['x-api-key']).toBe('k');
-    expect(JSON.parse(String(seen[0]?.init.body))).toMatchObject({ tipoData: 'emissao', tamanhoPagina: 1000, cursor: null });
+    expect(JSON.parse(String(seen[0]?.init.body))).toMatchObject({ tipoData: 'emissao', tamanhoPagina: 20, cursor: null });
 
     expect(page).toMatchObject({
       hasNext: false,

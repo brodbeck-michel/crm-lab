@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-11-27 (CRMLAB-200: requisições do Bitlab no faturamento por médico; CRMLAB-201 em prod)
+**Última atualização:** 2026-11-29 (CRMLAB-200: página de 20 nas requisições; segue direto para prod)
 
 ---
 
@@ -4536,6 +4536,9 @@ Branch `feature/CRMLAB-200-requisicoes-bitlab`. Decisão D-338. Escopo fechado c
 - Testes: `lis-requisition-sync.spec.ts` (11), `bitlab-requisitions-client.spec.ts` (3),
   `migration-076-lis-requisitions.spec.ts` (2), `lis-doctor-revenue.spec.ts` e `doctor-abc.spec.ts`
   reescritos para a fonte nova, `LisIntegration.spec.tsx` (+3).
-- **Falta:** validar na hml com a base de testes do Bitlab. Para prod: confirmar com o Bitlab se a
-  chave de prod vale para requisições; deploy → carga inicial → conferir total →
+- **29/11:** hml sem validação: o Bitlab desativou a chave de homologação (401 da VPS nos dois
+  endereços). O Michel decidiu seguir direto em prod. A chave de prod responde às requisições e uma
+  página real passou pelo cliente sem erro; página de 100/1.000 num dia cheio dá `500 ERRO_INTERNO`,
+  então o cliente pede 20 por página (≈17 s cada) com tempo limite de 60 s (adendo D-338).
+- **Falta (prod):** deploy → carga inicial (horas) → conferir total →
   `POST /doctors/abc/recalculate`; avisar o laboratório de que os números por médico mudam.

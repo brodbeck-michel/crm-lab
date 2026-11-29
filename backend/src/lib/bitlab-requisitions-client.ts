@@ -13,9 +13,13 @@ import { isGatewayTimeout, withGatewayTimeout } from './fetch-timeout.js';
 
 /** Relativo a `BITLAB_API_BASE_URL` (`.../v1` ou `.../homologacao`, D-337). */
 export const BITLAB_REQUISITIONS_PATH = '/requisicoes/consulta';
-export const BITLAB_REQUISITIONS_TIMEOUT_MS = 30_000;
-/** Maximo do Bitlab (Swagger, 26/11/2026). */
-export const REQUISITIONS_PAGE_SIZE = 1000;
+/** Uma pagina de 20 leva ~17 s em producao (29/11/2026); folga para o Bitlab lento. */
+export const BITLAB_REQUISITIONS_TIMEOUT_MS = 60_000;
+/**
+ * O Swagger aceita ate 1000, mas em producao o Bitlab leva ~1 s por requisicao e responde
+ * `500 ERRO_INTERNO` quando a pagina passa de ~30 s (SERVICES §24.2, adendo da D-338).
+ */
+export const REQUISITIONS_PAGE_SIZE = 20;
 
 const NUMERIC_STRING = /^-?\d+(\.\d+)?$/;
 

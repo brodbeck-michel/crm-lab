@@ -1667,8 +1667,10 @@ export interface LisRequisitionSyncService {
 ```
 
 **Cliente** (`lib/bitlab-requisitions-client.ts`): `POST {BITLAB_API_BASE_URL}/requisicoes/consulta`
-com `x-api-key`, corpo `{ dataInicio, dataFim, tipoData, tamanhoPagina: 1000, cursor }`. Envelope
-validado com zod:
+com `x-api-key`, corpo `{ dataInicio, dataFim, tipoData, tamanhoPagina: 20, cursor }` e tempo limite de 60 s por
+chamada. Página de 20 e não o máximo de 1.000: em produção o Bitlab leva perto de 1 s por
+requisição e devolve `500 ERRO_INTERNO` quando a página passa de uns 30 s (medido em 29/11/2026,
+D-338 item 6). Envelope validado com zod:
 - sucesso: `success: true`, `status`, `paginacao.temProxima`, `paginacao.proximoCursor`,
   `marcaDagua`, `requisicoes[]` e `requisicoesExcluidas[]`;
 - erro: `success: false`, `status`, `error`.

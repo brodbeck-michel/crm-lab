@@ -117,11 +117,12 @@ export function Sidebar() {
     queryFn: () => internalChatApi.channels(),
     enabled: hasInternalChatRoute,
   });
+  // CRMLAB-202 (D-339): conta canais com não lida, não soma mensagens.
   const internalChatUnreadCount =
-    channelsQuery.data?.channels.reduce((total, channel) => total + channel.unreadCount, 0) ?? 0;
+    channelsQuery.data?.channels.filter((channel) => channel.unreadCount > 0).length ?? 0;
 
-  // Contador de "Atendimento" (CRMLAB-112, D-277): mensagens não lidas das
-  // conversas ativas que o usuário enxerga. A chave fica no escopo
+  // Contador de "Atendimento" (CRMLAB-112, D-277): conversas ativas com
+  // mensagem não lida que o usuário enxerga (conversas, não mensagens — D-339). A chave fica no escopo
   // `conversations`, então o WS `conversation.new_message` e o "abrir = ler"
   // (`useMarkAsRead`) já a invalidam — sem polling.
   const hasAttendanceRoute =
@@ -267,7 +268,7 @@ export function Sidebar() {
           const hasActiveChild = group.items.some((route) => isRouteActive(route, pathname));
           // CRMLAB-143: sem preferência salva, só o grupo da tela atual começa aberto.
           const open = openGroupsByUser[userId]?.[group.id] ?? hasActiveChild;
-          // D-130/D-277: o grupo herda a soma das não lidas (mensagens) dos itens dele.
+          // D-130/D-277: o grupo herda a soma dos contadores dos itens (conversas/canais, D-339).
           // D-321 (CRMLAB-150): o grupo que tem "Decisões" soma as pendências dela.
           const groupHasDecisions = group.items.some((route) => route.path === '/decisions');
           const groupUnreadCount = group.items.reduce(
@@ -279,7 +280,7 @@ export function Sidebar() {
           );
           const groupBadgeLabel = groupHasDecisions
             ? `${groupUnreadCount} decisão(ões) pendente(s) em ${group.label}`
-            : `${groupUnreadCount} mensagens não lidas em ${group.label}`;
+            : `${groupUnreadCount} conversas com mensagens não lidas em ${group.label}`;
           // Recolhido com o item ativo dentro: o ícone do grupo faz o papel do item ativo.
           const showActiveBg = collapsed && hasActiveChild;
           const groupId = `sidebar-group-${group.id}`;
@@ -487,8 +488,8 @@ interface SidebarNavItemProps {
   route: AppRoute;
   collapsed: boolean;
   /**
-   * Contador por rota: `/decisions` (pendências), `/internal-chat` (soma de
-   * `Channel.unreadCount`, D-130) e `/attendance` (D-277). Ausente = sem contador.
+   * Contador por rota: `/decisions` (pendências), `/internal-chat` (canais com
+   * `Channel.unreadCount > 0`, D-339) e `/attendance` (D-277/D-339). Ausente = sem contador.
    */
   countsByPath: Record<string, number>;
   /** Caminho atual — acende o item também nos `activePaths` (abas de Cadastros, CRMLAB-143). */
@@ -515,7 +516,7 @@ function SidebarNavItem({
     route.path === '/decisions'
       ? `${count} decisão(ões) pendente(s)`
       : route.path === '/internal-chat' || route.path === '/attendance'
-        ? `${count} mensagens não lidas`
+        ? `${count} conversas com mensagens não lidas`
         : undefined;
 
   return (

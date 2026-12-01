@@ -375,18 +375,20 @@ describe('Sidebar — Decisões no grupo Gestão (CRMLAB-150, D-321)', () => {
 });
 
 describe('Sidebar — badge de não lidas do Chat Interno (D-130, CRMLAB-8)', () => {
-  it('soma unreadCount de todos os canais no item "Chat Interno"', async () => {
+  it('conta os canais com não lida no item "Chat Interno", não soma mensagens (D-339)', async () => {
     mockChannels.mockResolvedValue({
       channels: [
         fakeChannel({ id: 'c-1', name: '#aprovacoes', unreadCount: 2 }),
         fakeChannel({ id: 'c-2', kind: 'dm', otherUserName: 'Ana', unreadCount: 3 }),
+        fakeChannel({ id: 'c-3', name: '#geral', unreadCount: 0 }),
       ],
     });
     login('admin');
     renderSidebar();
 
     const item = await screen.findByRole('link', { name: /Chat Interno/ });
-    await waitFor(() => expect(item).toHaveTextContent('5'));
+    await waitFor(() => expect(item).toHaveTextContent('2'));
+    expect(item).not.toHaveTextContent('5');
   });
 
   it('sem mensagens não lidas, o badge não aparece', async () => {
@@ -406,9 +408,11 @@ describe('Sidebar — badge de não lidas do Chat Interno (D-130, CRMLAB-8)', ()
     useUIStore.setState({ sidebarCollapsed: true });
     renderSidebar();
 
-    const item = await screen.findByRole('link', { name: 'Chat Interno — 4 mensagens não lidas' });
+    const item = await screen.findByRole('link', {
+      name: 'Chat Interno — 1 conversas com mensagens não lidas',
+    });
     const corner = within(item).getByTestId('sidebar-corner-badge');
-    expect(corner).toHaveTextContent('4');
+    expect(corner).toHaveTextContent('1');
     expect(corner.querySelector('.bg-accent2')).not.toBeNull();
   });
 });
@@ -421,7 +425,7 @@ describe('Sidebar — contador de não lidas do Atendimento (CRMLAB-112, D-277)'
 
     const item = screen.getByRole('link', { name: /Atendimento/ });
     await waitFor(() => expect(item).toHaveTextContent('7'));
-    expect(within(item).getByLabelText('7 mensagens não lidas')).toBeInTheDocument();
+    expect(within(item).getByLabelText('7 conversas com mensagens não lidas')).toBeInTheDocument();
   });
 
   it('recolhida, o número fica no canto do ícone dos dois itens — não um ponto', async () => {
@@ -433,12 +437,14 @@ describe('Sidebar — contador de não lidas do Atendimento (CRMLAB-112, D-277)'
     renderSidebar('/attendance'); // atendente no inbox: recolhe sozinha
 
     const atendimento = await screen.findByRole('link', {
-      name: 'Atendimento — 3 mensagens não lidas',
+      name: 'Atendimento — 3 conversas com mensagens não lidas',
     });
     expect(within(atendimento).getByTestId('sidebar-corner-badge')).toHaveTextContent('3');
     // Chat Interno é item solto desde o CRMLAB-143: o número fica no próprio ícone.
-    const chat = await screen.findByRole('link', { name: 'Chat Interno — 2 mensagens não lidas' });
-    expect(within(chat).getByTestId('sidebar-corner-badge')).toHaveTextContent('2');
+    const chat = await screen.findByRole('link', {
+      name: 'Chat Interno — 1 conversas com mensagens não lidas',
+    });
+    expect(within(chat).getByTestId('sidebar-corner-badge')).toHaveTextContent('1');
   });
 
   it('acima de 99 mostra "99+", expandida e recolhida', async () => {
@@ -450,7 +456,7 @@ describe('Sidebar — contador de não lidas do Atendimento (CRMLAB-112, D-277)'
     await waitFor(() => expect(item).toHaveTextContent('99+'));
 
     await userEvent.click(screen.getByRole('button', { name: 'Recolher menu' }));
-    const collapsed = screen.getByRole('link', { name: 'Atendimento — 150 mensagens não lidas' });
+    const collapsed = screen.getByRole('link', { name: 'Atendimento — 150 conversas com mensagens não lidas' });
     expect(within(collapsed).getByTestId('sidebar-corner-badge')).toHaveTextContent('99+');
   });
 
@@ -482,7 +488,7 @@ describe('Sidebar — contador de não lidas do Atendimento (CRMLAB-112, D-277)'
     await waitFor(() => expect(item).toHaveTextContent('4'));
   });
 
-  it('Chat Interno: refaz a soma quando `internal_chat.new_message` invalida os canais', async () => {
+  it('Chat Interno: refaz a contagem quando `internal_chat.new_message` invalida os canais', async () => {
     login('attendant');
     const queryClient = newQueryClient();
     renderSidebar('/proposals', queryClient);
@@ -494,7 +500,7 @@ describe('Sidebar — contador de não lidas do Atendimento (CRMLAB-112, D-277)'
       channels: [fakeChannel({ id: 'c-1', name: '#geral', unreadCount: 5 })],
     });
     await queryClient.invalidateQueries({ queryKey: queryKeys.internalChannels() });
-    await waitFor(() => expect(item).toHaveTextContent('5'));
+    await waitFor(() => expect(item).toHaveTextContent('1'));
   });
 });
 

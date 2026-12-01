@@ -8056,3 +8056,22 @@ PAGES §14/§20/§22b, ENVIRONMENTS, DEPLOYMENT. Rota nova `POST
 /settings/lis-integration/requisitions/sync`. O inventário de isolamento (`route-tenant-isolation.spec.ts`)
 não muda, porque o módulo `/settings/lis-integration` não está nele hoje. O isolamento da rota nova é
 coberto em `tests/lis/lis-requisition-sync.spec.ts`.
+
+### D-339: Contadores da barra lateral contam conversas, não mensagens (CRMLAB-202)
+**Decisão:**
+1. **Atendimento:** `GET /conversations/unread-count` passa a devolver a quantidade de conversas
+   ativas com `unread_count > 0` no mesmo recorte de visibilidade de D-277, e não mais a soma de
+   `unread_count`. Dois pacientes que mandaram 12 mensagens no total = `2`.
+2. **Contrato:** sem campo novo — o campo `unreadMessages` mantém o nome e muda o significado
+   (decisão do dono do produto). Substitui o item 1 de D-277 só no que conta.
+3. **Chat interno:** o badge do item conta os canais com `Channel.unreadCount > 0` em vez de
+   somar as mensagens (substitui o item 2 de D-277). O badge por canal dentro do chat continua
+   mostrando mensagens.
+4. **Grupo recolhido:** continua somando os contadores dos itens — agora conversas/canais.
+5. **Texto:** nenhum texto visível novo; só o nome acessível troca "mensagens não lidas" por
+   "conversas com mensagens não lidas".
+**Motivo:** pedido do dono do produto — o número deve dizer quantos pacientes estão esperando
+resposta, não quantas mensagens chegaram.
+**Impacto:** backend `conversation.repository.ts` (`countUnreadConversations`),
+`conversation.service.ts`; `shared/types/conversation.types.ts` (comentário); frontend
+`Sidebar.tsx`. API_CONTRACTS (`GET /conversations/unread-count`), COMPONENTS (Sidebar), PAGES.

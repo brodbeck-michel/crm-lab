@@ -235,11 +235,12 @@ export class ConversationService {
   }
 
   /**
-   * Mensagens nao lidas das conversas ativas que o usuario enxerga — o numero
-   * do item "Atendimento" da barra lateral (CRMLAB-112, D-277).
+   * Conversas ativas com mensagem nao lida que o usuario enxerga — o numero do
+   * item "Atendimento" da barra lateral (CRMLAB-112, D-277; conta conversas
+   * desde o CRMLAB-202, D-339). O campo segue `unreadMessages` por compatibilidade.
    */
   async unreadCount(ctx: TenantContext): Promise<ConversationUnreadCountResponse> {
-    const unreadMessages = await this.repository.countUnreadMessages(
+    const unreadMessages = await this.repository.countUnreadConversations(
       ctx.tenantId,
       isSupervisor(ctx) ? null : ctx.userId,
     );

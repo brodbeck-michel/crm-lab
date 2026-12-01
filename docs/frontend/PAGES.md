@@ -939,8 +939,9 @@ CRMLAB-143 "Chat Interno" é item solto (o grupo "Comunicação" acabou), então
 sempre no próprio item; some ao entrar num canal (unread zera) ou ao chegar a zero. Som e notificação
 do navegador vêm do aviso de mensagem nova (CRMLAB-116, abaixo) — o badge segue só visual.
 
-**CRMLAB-112 (D-277):** o item **"Atendimento"** ganha o mesmo contador, com a soma das
-mensagens não lidas das conversas ativas que o usuário enxerga (`GET /conversations/unread-count`).
+**CRMLAB-112 (D-277):** o item **"Atendimento"** ganha o mesmo contador, com a quantidade de
+conversas ativas com mensagem não lida que o usuário enxerga (`GET /conversations/unread-count`).
+Desde o CRMLAB-202 (D-339) os dois contadores contam **conversas/canais**, não mensagens.
 Com a barra **recolhida** os dois contadores continuam com o **número** ("99+" acima de 99) no
 canto do ícone de cada item em vez do ponto de 8px.
 Atualizam em qualquer tela pelo WS (`conversation.new_message` / `internal_chat.new_message`)

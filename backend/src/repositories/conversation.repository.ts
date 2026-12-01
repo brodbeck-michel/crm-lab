@@ -474,11 +474,12 @@ export class ConversationRepository {
   }
 
   /**
-   * Contador da barra lateral (CRMLAB-112, D-277): soma de `unread_count` das
-   * conversas ATIVAS no recorte de visibilidade. Mesma clausula da listagem
+   * Contador da barra lateral (CRMLAB-112, D-277; CRMLAB-202, D-339): quantas
+   * conversas ATIVAS no recorte de visibilidade tem mensagem nao lida — conta
+   * conversas, nao soma mensagens. Mesma clausula da listagem
    * (`visibleTo` null = todas), sem paginar nem trazer linhas.
    */
-  async countUnreadMessages(tenantId: string, visibleTo: string | null): Promise<number> {
+  async countUnreadConversations(tenantId: string, visibleTo: string | null): Promise<number> {
     const params: unknown[] = [];
     const where = [`c.status = 'active'`, 'c.unread_count > 0'];
     if (visibleTo !== null) {
@@ -487,7 +488,7 @@ export class ConversationRepository {
     }
     return this.db.withTenant(tenantId, async (tx) => {
       const result = await tx.query<{ total: number | string | null }>(
-        `SELECT COALESCE(SUM(c.unread_count), 0)::int AS total
+        `SELECT COUNT(*)::int AS total
          FROM conversations c WHERE ${where.join(' AND ')}`,
         params,
       );

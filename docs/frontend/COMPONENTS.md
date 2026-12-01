@@ -429,17 +429,20 @@ Anatomia (padrão WhatsApp):
   ícone do grupo expande o trilho e abre o grupo
 - Item "Decisões" (gestor+): `Badge` com `pendingDecisions.total` de `GET /operations/overview`
   (PAGES.md §12) — some quando o total é zero
-- Item "Chat Interno": `Badge` com a soma de `Channel.unreadCount` de todos os canais
-  (`GET /internal-chat/channels`) — mesma fonte que o badge por canal do próprio chat (D-132).
+- Item "Chat Interno": `Badge` com a quantidade de **canais** com `Channel.unreadCount > 0`
+  (`GET /internal-chat/channels`, CRMLAB-202/D-339 — antes era a soma das mensagens) — mesma
+  fonte que o badge por canal do próprio chat (D-132), que continua mostrando mensagens.
   Grupo "Comunicação" fechado com esse total > 0: o mesmo `Badge` aparece no cabeçalho do grupo,
   substituindo o ponto 6px de "item ativo dentro" enquanto houver não lida (o ponto volta a
   aparecer sozinho se o total zerar mas ainda houver item ativo dentro)
 - Item "Atendimento" (CRMLAB-112, D-277): `Badge` com `GET /conversations/unread-count`
-  (`queryKeys.conversationUnreadCount()`, dentro do escopo `conversations`)
+  (`queryKeys.conversationUnreadCount()`, dentro do escopo `conversations`) — número de
+  **conversas** com mensagem não lida (D-339), não de mensagens
 - **Recolhido** (D-277, substitui o dot de 8px do CRMLAB-44): o `Badge` continua com o número
   ("99+") no canto do ícone (`CornerBadge`, anel 2px `ring-surface`); o grupo recolhido mostra a
-  soma das não lidas de mensagem dos seus itens. O nome acessível do link/cabeçalho passa a
-  incluir o contador ("Atendimento — 3 mensagens não lidas")
+  soma dos contadores dos seus itens (conversas/canais com não lida, D-339). O nome acessível
+  do link/cabeçalho passa a incluir o contador ("Atendimento — 3 conversas com mensagens não
+  lidas")
 - Ícones: `lucide-react`, 19px, `strokeWidth={1.7}` (`NavGlyph.tsx`, mapa `NavIcon → LucideIcon`)
 - Rodapé: avatar + nome do usuário é um botão; clique abre menu com [Sair] (`useLogout`,
   `POST /auth/logout` — API_CONTRACTS.md §1). Fecha ao clicar fora, `Esc` ou depois de sair

@@ -552,10 +552,11 @@ export interface ListAssigneesResponse {
 
 /**
  * `GET /conversations/unread-count` (CRMLAB-112, D-277) — numero do item
- * "Atendimento" da barra lateral: soma das mensagens nao lidas das conversas
- * ATIVAS no recorte de visibilidade de quem pede.
+ * "Atendimento" da barra lateral: quantidade de CONVERSAS ativas com mensagem
+ * nao lida no recorte de visibilidade de quem pede (CRMLAB-202, D-339).
  */
 export interface ConversationUnreadCountResponse {
+  /** Conversas com nao lida (D-339) — o nome ficou por compatibilidade. */
   unreadMessages: number;
 }
 

@@ -1485,15 +1485,17 @@ para transferir.
 ### GET /conversations/unread-count
 Número do item "Atendimento" da barra lateral (CRMLAB-112, D-277). Qualquer papel de tenant.
 
-Soma de `unread_count` — **mensagens** não lidas, não conversas — das conversas com
+Quantidade de **conversas** com mensagem não lida (`unread_count > 0`) — não a soma de
+mensagens (CRMLAB-202, D-339: 2 pacientes com 6 mensagens cada = `2`) — entre as conversas com
 `status = 'active'` no **mesmo recorte de visibilidade** da listagem: atendente = as próprias +
 a fila livre + as em que participa (D-263); gestor/admin = todas do tenant. Encerradas nunca
 contam. Uma query agregada, sem paginar nem trazer linhas.
 
 **Response (200):**
 ```json
-{ "unreadMessages": 12 }
+{ "unreadMessages": 2 }
 ```
+O nome do campo ficou `unreadMessages` por compatibilidade (D-339): o valor é de **conversas**.
 
 Não há evento WS próprio: o cliente refaz a contagem quando invalida o escopo `conversations`
 (`conversation.new_message`, abrir a conversa = marcar como lida, transferir, encerrar).

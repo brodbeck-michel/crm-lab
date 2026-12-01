@@ -3,8 +3,8 @@
  *
  *   GET /conversations/unread-count   { unreadMessages }
  *
- * Soma de `unread_count` (mensagens, nao conversas) das conversas ATIVAS que
- * quem pede enxerga: atendente = as proprias + fila livre + as em que
+ * Quantidade de conversas ATIVAS com `unread_count > 0` (conversas, nao
+ * mensagens — CRMLAB-202, D-339) que quem pede enxerga: atendente = as proprias + fila livre + as em que
  * participa (D-263); gestora/admin = todas do tenant. Encerradas nao contam.
  */
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -26,7 +26,7 @@ async function addParticipant(tenantId: string, conversationId: string, userId: 
   );
 }
 
-describe('GET /conversations/unread-count (D-277)', () => {
+describe('GET /conversations/unread-count (D-277, D-339)', () => {
   let app: TestApp;
 
   beforeAll(async () => {
@@ -45,7 +45,7 @@ describe('GET /conversations/unread-count (D-277)', () => {
     return (response.body as ConversationUnreadCountResponse).unreadMessages;
   }
 
-  it('atendente soma as proprias, a fila livre e as em que participa; nao soma a de outra nem encerrada', async () => {
+  it('atendente conta as proprias, a fila livre e as em que participa; nao conta a de outra nem encerrada', async () => {
     const tenant = await createTenant();
     const ana = await createUser({ tenantId: tenant.id, role: 'attendant' });
     const bia = await createUser({ tenantId: tenant.id, role: 'attendant' });
@@ -65,11 +65,12 @@ describe('GET /conversations/unread-count (D-277)', () => {
     await setUnreadCount(encerrada.id, 9);
     await addParticipant(tenant.id, participo.id, ana.id);
 
-    expect(await countFor(ana)).toBe(3 + 2 + 4);
-    expect(await countFor(bia)).toBe(2 + 7 + 4);
+    // conversas, nao mensagens: ana enxerga minha + livre + participo
+    expect(await countFor(ana)).toBe(3);
+    expect(await countFor(bia)).toBe(3);
   });
 
-  it('gestora e admin somam todas as ativas do tenant, nunca as encerradas', async () => {
+  it('gestora e admin contam todas as ativas do tenant com nao lida, nunca as encerradas', async () => {
     const tenant = await createTenant();
     const ana = await createUser({ tenantId: tenant.id, role: 'attendant' });
     const gestora = await createUser({ tenantId: tenant.id, role: 'manager' });
@@ -80,9 +81,10 @@ describe('GET /conversations/unread-count (D-277)', () => {
     await setUnreadCount(daAna.id, 5);
     await setUnreadCount(livre.id, 1);
     await setUnreadCount(encerrada.id, 8);
+    await createConversation({ tenantId: tenant.id, assignedTo: ana.id }); // lida: nao conta
 
-    expect(await countFor(gestora)).toBe(6);
-    expect(await countFor(admin)).toBe(6);
+    expect(await countFor(gestora)).toBe(2);
+    expect(await countFor(admin)).toBe(2);
   });
 
   it('sem nao lidas devolve zero', async () => {
@@ -92,7 +94,7 @@ describe('GET /conversations/unread-count (D-277)', () => {
     expect(await countFor(ana)).toBe(0);
   });
 
-  it('nao soma conversa de outro tenant (nem para a gestora)', async () => {
+  it('nao conta conversa de outro tenant (nem para a gestora)', async () => {
     const alfa = await createTenant();
     const beta = await createTenant();
     const gestora = await createUser({ tenantId: alfa.id, role: 'manager' });

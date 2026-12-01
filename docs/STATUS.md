@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-11-29 (CRMLAB-200: página de 20 nas requisições; segue direto para prod)
+**Última atualização:** 2026-11-30 (CRMLAB-202: contadores da barra lateral contam conversas)
 
 ---
 
@@ -4542,3 +4542,17 @@ Branch `feature/CRMLAB-200-requisicoes-bitlab`. Decisão D-338. Escopo fechado c
   então o cliente pede 20 por página (≈17 s cada) com tempo limite de 60 s (adendo D-338).
 - **Falta (prod):** deploy → carga inicial (horas) → conferir total →
   `POST /doctors/abc/recalculate`; avisar o laboratório de que os números por médico mudam.
+
+### 🔄 CRMLAB-202 — Contadores da barra lateral contam conversas, não mensagens (2026-11-30, aguardando validação)
+
+Branch `feature/CRMLAB-202-badge-conta-conversas` (D-339). Pedido do Michel: o número ao lado de
+"Atendimento" mostrava a soma de mensagens (2 pacientes → 12); passa a mostrar quantos pacientes têm
+mensagem nova.
+- **Atendimento:** `GET /conversations/unread-count` conta as conversas ativas com `unread_count > 0`
+  (mesmo recorte de visibilidade de D-277). O campo continua `unreadMessages`, sem campo novo.
+  Repositório: `countUnreadMessages` → `countUnreadConversations`.
+- **Chat Interno:** o item conta os canais com `unreadCount > 0`. O badge por canal dentro do chat
+  continua com mensagens.
+- **Grupo recolhido:** soma os contadores dos itens, que agora já são conversas/canais.
+- Sem texto visível novo; só o nome acessível diz "conversas com mensagens não lidas".
+- Testes: `unread-count.spec.ts` (4) e `Sidebar.spec.tsx` (45) ajustados para contar conversas.

@@ -601,6 +601,11 @@ mesmo orçamento reimportado — **a de maior `total_value` vence**. `total_valu
 lis_budgets.total_value` — um total menor na reimportação **não regride** o dado já gravado
 (planilha desatualizada não apaga um valor mais completo já importado).
 
+**Exceção D-340 (CRMLAB-204):** a linha da **API** grava requisição (`requisition_number`,
+`requisition_value`) e médico solicitante mesmo quando o total dela é menor que o gravado — o
+paciente que fecha pela cotação mais barata volta com total menor, e sem a exceção o orçamento
+nunca virava convertido. Os valores continuam seguindo a regra acima.
+
 **Correção D-124:** `total_value` foi implementada como `value_1 + value_2 + value_3` na Onda 9
 (migração 012) — **errado**, achado ao comparar com o app de referência do FluxoLab
 (`orcamentos-sante-main/src/lib/orcamento.ts`). `insurance_2`/`insurance_3` são **cotações

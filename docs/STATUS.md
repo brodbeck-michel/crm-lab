@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-11-30 (CRMLAB-202: contadores da barra lateral contam conversas)
+**Última atualização:** 2026-12-02 (CRMLAB-204: requisição com total menor não grava e entra em loop)
 
 ---
 
@@ -4542,6 +4542,17 @@ Branch `feature/CRMLAB-200-requisicoes-bitlab`. Decisão D-338. Escopo fechado c
   então o cliente pede 20 por página (≈17 s cada) com tempo limite de 60 s (adendo D-338).
 - **Falta (prod):** deploy → carga inicial (horas) → conferir total →
   `POST /doctors/abc/recalculate`; avisar o laboratório de que os números por médico mudam.
+
+### 🔄 CRMLAB-204 — Requisição com total menor não gravava e a sync entrava em loop (2026-12-02, em desenvolvimento)
+
+Branch `fix/CRMLAB-204-requisicao-com-total-menor` (D-340). O upsert de `lis_budgets` descartava a
+linha da API quando o total caía (paciente fechou pela cotação mais barata), então requisição e
+médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç. 72380 em 01–02/12).
+- `upsertBudget`: depois do upsert, linha da API grava requisição e médico mesmo com total menor
+  (`UPDATE` só quando algo difere). Valores seguem a §11.1.
+- Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
+  reprocessa.
+- Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
 
 ### 🔄 CRMLAB-202 — Contadores da barra lateral contam conversas, não mensagens (2026-11-30, aguardando validação)
 

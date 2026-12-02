@@ -457,6 +457,50 @@ describe('POST /settings/lis-integration/sync', () => {
         });
       });
 
+      it('72380: requisicao com total menor grava requisicao e medico, mantem o total e nao volta em loop (CRMLAB-204, D-340)', async () => {
+        await configure(adminA, { apiKey: KEY, enabled: true });
+        const budget = row('50', {
+          ...at('2026-10-30 08:00:00'),
+          ...noDoctor,
+          value1: 919,
+          insurance2: 'DRA. VANESSA',
+          value2: 689.25,
+        });
+        const marker = row('51', { ...at('2026-10-30 09:00:00'), ...noDoctor });
+        bitlab.script = [page([budget, marker], '2026-10-30 09:00:00')];
+        await sync(adminA);
+
+        // O paciente fechou pela tabela mais barata: a linha volta com requisicao, medico e total menor.
+        const converted = {
+          ...budget,
+          value1: 689.25,
+          requisitionNumber: '01-212283',
+          requisitionValue: 689.25,
+          ...doctor,
+        };
+        bitlab.script = [page([converted, marker], '2026-10-30 09:00:00')];
+        expect(await sync(adminA)).toMatchObject({ received: 1 });
+        expect(await doctorOf('50')).toEqual({
+          requisition_number: '01-212283',
+          requesting_doctor_name: 'Dra. Ana Souza',
+          requesting_doctor_council: 'CRM',
+          requesting_doctor_crm: '12345',
+          requesting_doctor_uf: 'SC',
+        });
+        const stored = await db.withTenant(tenantA.id, (tx) =>
+          tx.query<{ total: number; requisition_value: number }>(
+            `SELECT total_value::float8 AS total, requisition_value::float8 AS requisition_value
+               FROM lis_budgets WHERE number = '50'`,
+          ),
+        );
+        // §11.1: o total gravado nao regride; so a requisicao e o medico mudam.
+        expect(stored.rows[0]).toEqual({ total: 919, requisition_value: 689.25 });
+
+        // A mesma linha na rodada seguinte nao e mais "atrasada".
+        bitlab.script = [page([converted, marker], '2026-10-30 09:00:00')];
+        expect(await sync(adminA)).toMatchObject({ received: 0, importId: null });
+      });
+
       it('linha da planilha (sem os campos) nao apaga o medico gravado pela API', async () => {
         await configure(adminA, { apiKey: KEY, enabled: true });
         bitlab.script = [

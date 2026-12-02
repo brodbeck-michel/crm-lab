@@ -370,6 +370,25 @@ export async function upsertBudget(
       hasRequestingDoctorFields(row),
     ],
   );
+
+  // Requisição e médico da API valem mesmo quando o total caiu (CRMLAB-204, D-340): o paciente
+  // que fecha pela cotação mais barata volta com total menor, e o WHERE acima descartaria a linha
+  // inteira. Se o upsert já gravou, nada difere e o UPDATE não toca a linha.
+  if (!hasRequestingDoctorFields(row)) return;
+  const doctorSets = DOCTOR_COLUMNS.map(({ column }, i) => `${column} = $${5 + i}::text`).join(', ');
+  const doctorDiffers = DOCTOR_COLUMNS.map(({ column }, i) => `${column} IS DISTINCT FROM $${5 + i}::text`).join(
+    ' OR ',
+  );
+  await tx.query(
+    `UPDATE lis_budgets
+        SET requisition_number = $3::text, requisition_value = $4::numeric, ${doctorSets},
+            import_id = $${5 + DOCTOR_COLUMNS.length}::uuid, updated_at = NOW()
+      WHERE tenant_id = $1 AND number = $2
+        AND (requisition_number IS DISTINCT FROM $3::text
+             OR requisition_value IS DISTINCT FROM $4::numeric
+             OR ${doctorDiffers})`,
+    [tenantId, row.number.trim(), row.requisitionNumber, row.requisitionValue, ...doctorParams, importId],
+  );
 }
 
 /** Origem do pagamento no extrato: a API (tem ID e situação) ou a planilha (D-188). */

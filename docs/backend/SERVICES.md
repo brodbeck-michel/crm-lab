@@ -1611,7 +1611,9 @@ conselho) e `UF_CRM_MEDICO`. Todos são `string | null` e opcionais no schema (h
 Bitlab o médico é da **requisição**: até o orçamento virar requisição os quatro vêm `null`, e cada
 requisição tem um único médico. Criar ou alterar a requisição conta no `tipoData: "alteracao"`, mas
 a data da requisição **não** vem na resposta. Por isso o `changedAt` da linha não a reflete, e a
-janela sobreposta compara a requisição e o médico com o gravado (§24, D-335 item 4). `toLisRow`
+janela sobreposta compara a requisição e o médico com o gravado (§24, D-335 item 4). Requisição e
+médico da API gravam mesmo quando o total da linha é menor que o gravado (D-340), senão a
+comparação nunca convergia e a linha voltava em toda rodada. `toLisRow`
 normaliza os campos e os leva para `requestingDoctorName`/`requestingDoctorCouncil`/
 `requestingDoctorCrm`/`requestingDoctorUf` de `LisSpreadsheetRow`:
 - nome com `trim`;

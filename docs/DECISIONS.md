@@ -7813,7 +7813,8 @@ pagamento igual. Card CRMLAB-198; o relatório fica para um card seguinte.
    derrubar o chunk.
 2. **Só a API escreve essas colunas.** Linha da planilha (sem os campos) não apaga o médico gravado
    pela API. Linha da API com os campos `null` grava `null`: é o estado do Bitlab (requisição ainda
-   não existe). Vale a mesma régua do upsert (`total_value` maior ou igual vence, §11.1).
+   não existe). Vale a mesma régua do upsert (`total_value` maior ou igual vence, §11.1) —
+   **substituído pela D-340**: requisição e médico da API gravam mesmo com total menor.
 3. Na consolidação (`consolidateLisRows`), várias linhas do mesmo orçamento (uma por pagamento) levam
    o médico da linha representante; se ela não tiver médico, usa o da outra linha.
 4. **Linha atrasada (D-304) entra também quando a requisição ou o médico mudaram:**
@@ -8075,3 +8076,27 @@ resposta, não quantas mensagens chegaram.
 **Impacto:** backend `conversation.repository.ts` (`countUnreadConversations`),
 `conversation.service.ts`; `shared/types/conversation.types.ts` (comentário); frontend
 `Sidebar.tsx`. API_CONTRACTS (`GET /conversations/unread-count`), COMPONENTS (Sidebar), PAGES.
+
+### D-340: Requisição e médico da API gravam mesmo quando o total do orçamento cai (CRMLAB-204)
+**Contexto:** em 01–02/12/2026 a sincronização de orçamentos reprocessou 1 linha "atrasada" a cada
+30 s (`lis_sync.late_rows`, ~1.300 `lis_imports` de 1 linha por dia; o mesmo em 25–26/11). Caso:
+orç. 72380, cotado em PARTICULAR R$ 919,00 e em outra tabela R$ 689,25. O paciente fechou pela mais
+barata, e o Bitlab passou a mandar o orçamento com requisição, médico e **total menor**. O upsert de
+`lis_budgets` só atualiza com `EXCLUDED.total_value >= lis_budgets.total_value` (§11.1), então
+descartava a linha inteira: requisição e médico nunca eram gravados, a comparação da D-335 item 4
+nunca convergia e a linha voltava em toda rodada. Em prod, 36 orçamentos tinham requisição em
+`lis_requisitions` e `requisition_number` vazio — contavam como não convertidos (conversão, Em
+Requisição, Busca Ativa, propostas).
+**Decisão:**
+1. A §11.1 continua valendo para os **valores** (convênios, totais, desconto, atendente, emissão):
+   total menor não regride o gravado.
+2. **Linha da API** (com os campos do médico, D-335 item 2) grava `requisition_number`,
+   `requisition_value` e os quatro campos do médico **mesmo com total menor**, num `UPDATE` logo depois
+   do upsert que só toca a linha se algum desses campos difere (e aí atualiza `import_id` e
+   `updated_at`). Linha da planilha segue só a §11.1.
+3. Os orçamentos já afetados em prod são corrigidos relendo o período pelo Bitlab depois do deploy;
+   a conciliação do mesmo chunk leva a proposta vinculada a `ganho` como em qualquer requisição nova.
+**Motivo:** decisão do dono do produto (opção A, 02/12/2026). A requisição é fato da conversão, não
+valor de cotação; manter a §11.1 nos valores evita mexer no "Orçado".
+**Impacto:** backend `lis-import.repository.ts` (`upsertBudget`); teste em `lis-sync.spec.ts`.
+BUSINESS_RULES §11.1, SERVICES §24.

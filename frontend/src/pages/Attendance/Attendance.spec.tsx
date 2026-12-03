@@ -13,6 +13,7 @@ import type {
   Message,
 } from '@crm-lab/shared';
 import type * as ApiModule from '@/api';
+import type * as PatientsApiModule from '@/api/patients';
 
 const listMock = vi.fn();
 const getMock = vi.fn();
@@ -20,6 +21,21 @@ const sendMessageMock = vi.fn();
 const sendAttachmentMock = vi.fn();
 const listProposalsMock = vi.fn();
 const listPatientsMock = vi.fn();
+const timelineDaysMock = vi.fn();
+const timelineDayMock = vi.fn();
+
+// CRMLAB-208: o histórico compacto da coluna 3 usa `patientsApi` direto.
+vi.mock('@/api/patients', async (importOriginal) => {
+  const actual = await importOriginal<typeof PatientsApiModule>();
+  return {
+    ...actual,
+    patientsApi: {
+      ...actual.patientsApi,
+      timelineDays: timelineDaysMock,
+      timelineDay: timelineDayMock,
+    },
+  };
+});
 
 vi.mock('@/api', async (importOriginal) => {
   const actual = await importOriginal<typeof ApiModule>();
@@ -200,6 +216,13 @@ beforeEach(() => {
   listProposalsMock.mockResolvedValue(NO_PROPOSALS);
   listPatientsMock.mockReset();
   listPatientsMock.mockResolvedValue(NO_PATIENTS);
+  timelineDaysMock.mockReset();
+  timelineDaysMock.mockResolvedValue({
+    days: [],
+    timezone: 'America/Sao_Paulo',
+    pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
+  });
+  timelineDayMock.mockReset();
   localStorage.clear();
   useUIStore.setState({ sidebarCollapsed: true, contextPanelOpen: true, activeModal: null });
   useAuthStore.setState({
@@ -238,7 +261,10 @@ describe('Atendimento — lista de conversas', () => {
     listMock.mockImplementation((filters: { status?: string }) =>
       Promise.resolve(
         filters.status === 'closed'
-          ? listResponse([conversation({ id: 'c-9', status: 'closed' })], { mine: 0, unassigned: 0 })
+          ? listResponse([conversation({ id: 'c-9', status: 'closed' })], {
+              mine: 0,
+              unassigned: 0,
+            })
           : listResponse([conversation()], { mine: 7, unassigned: 2 }),
       ),
     );
@@ -268,12 +294,19 @@ describe('Atendimento — lista de conversas', () => {
     });
     listMock.mockImplementation((filters: { status?: string }) =>
       Promise.resolve(
-        filters.status === 'closed' ? listResponse([encerrada]) : listResponse([], { mine: 0, unassigned: 0 }),
+        filters.status === 'closed'
+          ? listResponse([encerrada])
+          : listResponse([], { mine: 0, unassigned: 0 }),
       ),
     );
     const detail = detailResponse([message({ conversationId: 'c-9' })]);
-    getMock.mockResolvedValue({ ...detail, conversation: { ...detail.conversation, ...encerrada } });
-    sendMessageMock.mockResolvedValue(message({ id: 'm-2', conversationId: 'c-9', senderType: 'agent' }));
+    getMock.mockResolvedValue({
+      ...detail,
+      conversation: { ...detail.conversation, ...encerrada },
+    });
+    sendMessageMock.mockResolvedValue(
+      message({ id: 'm-2', conversationId: 'c-9', senderType: 'agent' }),
+    );
     renderScreen();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Encerradas' }));
@@ -289,7 +322,10 @@ describe('Atendimento — lista de conversas', () => {
     await userEvent.click(within(composer).getByRole('button', { name: 'Enviar' }));
 
     await waitFor(() => {
-      expect(sendMessageMock).toHaveBeenCalledWith('c-9', { content: 'Voltei!', messageType: 'text' });
+      expect(sendMessageMock).toHaveBeenCalledWith('c-9', {
+        content: 'Voltei!',
+        messageType: 'text',
+      });
     });
     // As listas são refeitas: a conversa sai de Encerradas e entra nas dela.
     await waitFor(() => {
@@ -303,9 +339,9 @@ describe('Atendimento — lista de conversas', () => {
 
     await screen.findByTestId('conversation-item');
     expect(listMock).toHaveBeenCalledWith(
-        expect.objectContaining({ scope: 'mine' }),
-        expect.anything(),
-      );
+      expect.objectContaining({ scope: 'mine' }),
+      expect.anything(),
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Não atribuídas 2' }));
     await waitFor(() => {
@@ -385,9 +421,7 @@ describe('Atendimento — abrir conversa', () => {
     const older = detailResponse([message({ id: 'm-1', content: 'antiga' })]);
     getMock.mockImplementation((_id: string, query: { before?: string }) =>
       Promise.resolve(
-        query.before === 'm-2'
-          ? older
-          : { ...recent, cursors: { before: 'm-2', after: null } },
+        query.before === 'm-2' ? older : { ...recent, cursors: { before: 'm-2', after: null } },
       ),
     );
     listMock.mockResolvedValue(listResponse([conversation({ unreadCount: 0 })]));
@@ -455,13 +489,20 @@ describe('Atendimento — abrir conversa', () => {
 
   it('CRMLAB-75: outra pessoa assumiu no mesmo instante — avisa de quem é e o texto volta ao campo', async () => {
     const { ApiError } = await import('@/api');
-    listMock.mockResolvedValue(listResponse([conversation({ assignedTo: null, assignedToName: null })]));
+    listMock.mockResolvedValue(
+      listResponse([conversation({ assignedTo: null, assignedToName: null })]),
+    );
     getMock.mockResolvedValue(detailResponse());
     sendMessageMock.mockRejectedValue(
-      new ApiError('CONVERSATION_ALREADY_ASSIGNED', 'Conversa ja atribuida a outro atendente', 409, {
-        assignedTo: 'u-2',
-        assignedToName: 'Bia',
-      }),
+      new ApiError(
+        'CONVERSATION_ALREADY_ASSIGNED',
+        'Conversa ja atribuida a outro atendente',
+        409,
+        {
+          assignedTo: 'u-2',
+          assignedToName: 'Bia',
+        },
+      ),
     );
     renderScreen();
 
@@ -480,7 +521,9 @@ describe('Atendimento — abrir conversa', () => {
     listMock.mockResolvedValue(listResponse([conversation()]));
     getMock.mockResolvedValue(detailResponse());
     sendMessageMock.mockRejectedValue(
-      new ApiError('MESSAGE_SEND_FAILED', 'Falha ao enviar a mensagem pelo canal', 502, { messageId: 'm-2' }),
+      new ApiError('MESSAGE_SEND_FAILED', 'Falha ao enviar a mensagem pelo canal', 502, {
+        messageId: 'm-2',
+      }),
     );
     renderScreen();
 
@@ -498,7 +541,9 @@ describe('Atendimento — abrir conversa', () => {
     const { ApiError } = await import('@/api');
     listMock.mockResolvedValue(listResponse([conversation()]));
     getMock.mockResolvedValue(detailResponse());
-    sendMessageMock.mockRejectedValue(new ApiError('INTERNAL_ERROR', 'Erro inesperado no servidor', 500));
+    sendMessageMock.mockRejectedValue(
+      new ApiError('INTERNAL_ERROR', 'Erro inesperado no servidor', 500),
+    );
     renderScreen();
 
     await userEvent.click(await screen.findByTestId('conversation-item'));
@@ -678,6 +723,65 @@ describe('Atendimento — porta de entrada da Ficha do Paciente (D-079)', () => 
     // A coluna 3 carregou (o cadastro está lá) — o que falta é só o link.
     expect(await screen.findByText('Cadastro')).toBeInTheDocument();
     expect(screen.queryByTestId('patient-profile-link')).not.toBeInTheDocument();
+  });
+
+  it('coluna 3 (CRMLAB-208): com patientId mostra o Histórico por dia, só mensagens', async () => {
+    listMock.mockResolvedValue(listResponse([conversation()]));
+    getMock.mockResolvedValue(detailResponse());
+    timelineDaysMock.mockResolvedValue({
+      days: [{ day: '2026-12-02', messageCount: 2, entryCount: 2 }],
+      timezone: 'America/Sao_Paulo',
+      pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+    });
+    timelineDayMock.mockResolvedValue({
+      day: '2026-12-02',
+      truncated: false,
+      entries: [
+        { kind: 'message', id: 'message:m-1', at: '2026-12-02T12:00:00Z', message: message() },
+        {
+          kind: 'message',
+          id: 'message:m-2',
+          at: '2026-12-02T12:01:00Z',
+          message: message({
+            id: 'm-2',
+            senderType: 'agent',
+            senderName: 'Marina',
+            content: 'Fica R$ 25,00',
+          }),
+        },
+      ],
+    });
+    renderWithPatientRoute();
+
+    await userEvent.click(await screen.findByTestId('conversation-item'));
+
+    expect(await screen.findByRole('heading', { name: 'Histórico' })).toBeInTheDocument();
+    expect(timelineDaysMock).toHaveBeenCalledWith('p-1', {
+      kind: 'message',
+      order: 'desc',
+      limit: 10,
+      page: 1,
+    });
+    // O dia vem fechado: só busca o conteúdo ao clicar.
+    expect(timelineDayMock).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('button', { name: /Qua, 02\/12\/2026/ }));
+    const bubbles = await screen.findAllByTestId('compact-bubble');
+    expect(bubbles.map((b) => b.getAttribute('data-side'))).toEqual(['patient', 'agent']);
+  });
+
+  it('coluna 3 (CRMLAB-208): patientId null NÃO mostra o Histórico', async () => {
+    listMock.mockResolvedValue(listResponse([conversation({ patientId: null })]));
+    getMock.mockResolvedValue({
+      ...detailResponse(),
+      conversation: { ...detailResponse().conversation, patientId: null },
+    });
+    renderWithPatientRoute();
+
+    await userEvent.click(await screen.findByTestId('conversation-item'));
+
+    expect(await screen.findByText('Cadastro')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Histórico' })).not.toBeInTheDocument();
+    expect(timelineDaysMock).not.toHaveBeenCalled();
   });
 
   it('a busca do inbox consulta GET /patients e cada resultado abre a ficha', async () => {

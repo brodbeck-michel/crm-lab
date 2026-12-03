@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-03 (CRMLAB-203: histórico de interações da ficha agrupado por dia)
+**Última atualização:** 2026-12-03 (CRMLAB-208: histórico compacto por dia na aba Contexto do Atendimento)
 
 ---
 
@@ -4553,6 +4553,21 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### 🔄 CRMLAB-208 — Histórico compacto por dia na aba Contexto do Atendimento (2026-12-03, aguardando validação)
+
+Branch `feature/CRMLAB-208-historico-contexto`, criada **a partir da branch do CRMLAB-203** (o #177
+ainda não está na `main`; os dois vão juntos para produção). Pedido do Michel na validação do 203:
+ver as conversas do contato sem sair do atendimento. Sem backend novo: usa os endpoints do 203
+(D-341) com `kind=message`. Doc: PAGES.md §2 "Coluna 3".
+- **Decidido em 03/12:** 10 dias por vez com "Ver mais dias", **todos fechados**; o histórico
+  **inclui a conversa aberta** (é do contato inteiro, contagem do backend).
+- **Frontend:** `components/patients/PatientHistoryCompact.tsx`, última seção da coluna 3 (depois de
+  Tags), só com `patientId`. Balões tipo SMS sem o `MessageBubble`: paciente à esquerda
+  (`bg-chat-received`), atendente à direita (`bg-chat-sent`) com nome e hora, sistema centralizado;
+  mídia como rótulo + legenda; orçamentos e estágios fora.
+- **Testes:** `PatientHistoryCompact.spec.tsx` (4); `Attendance.spec.tsx` +2 (seção aparece com
+  `patientId` e some com `null`); e2e `flow-8-patient.spec.ts` +1 na coluna 3.
 
 ### 🔄 CRMLAB-203 — Histórico de interações da ficha agrupado por dia (2026-12-03, validado em hml; PR #177 aguardando o CRMLAB-208)
 

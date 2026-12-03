@@ -5,10 +5,12 @@ import { Button, Chip } from '@/components/ui';
 import { Avatar, DateDisplay, EmptyState, MoneyDisplay, PresenceDot } from '@/components/shared';
 import { usePresenceOf } from '@/api';
 import { LinkBudgetButton } from '@/components/proposal/LinkBudgetModal';
+import { PatientHistoryCompact } from '@/components/patients';
 
 /**
  * Coluna 3 do inbox (316px, recolhível) — PAGES.md §2.
- * Cadastro resumido · propostas da conversa (cartões clicáveis) · tags.
+ * Cadastro resumido · propostas da conversa (cartões clicáveis) · tags ·
+ * histórico do contato por dia (CRMLAB-208, só com `patientId`).
  *
  * É AQUI que a Ficha do Paciente (PAGES.md §3) ganha porta de entrada: o link
  * "Ver ficha completa" usa `conversation.patientId` (D-079). Conversa anterior
@@ -29,7 +31,15 @@ export interface PatientContextProps {
   onOpenProposal: (proposalId: string) => void;
 }
 
-function Field({ label, value, presence }: { label: string; value: string; presence?: UserPresenceStatus }) {
+function Field({
+  label,
+  value,
+  presence,
+}: {
+  label: string;
+  value: string;
+  presence?: UserPresenceStatus;
+}) {
   return (
     <div className="flex min-w-0 flex-col">
       <span className="text-micro font-semibold uppercase text-neutral-600">{label}</span>
@@ -51,7 +61,9 @@ export function PatientContext({
 }: PatientContextProps) {
   const presenceOf = usePresenceOf();
   if (!conversation) {
-    return <EmptyState message="Sem contato em foco" hint="Abra uma conversa para ver o cadastro." />;
+    return (
+      <EmptyState message="Sem contato em foco" hint="Abra uma conversa para ver o cadastro." />
+    );
   }
 
   const displayName = conversation.patientName ?? conversation.patientPhone;
@@ -63,7 +75,9 @@ export function PatientContext({
         <Avatar name={displayName} size={44} />
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-label font-semibold text-text">{displayName}</span>
-          <span className="truncate text-caption text-neutral-600">{conversation.patientPhone}</span>
+          <span className="truncate text-caption text-neutral-600">
+            {conversation.patientPhone}
+          </span>
         </div>
       </div>
 
@@ -170,6 +184,11 @@ export function PatientContext({
           </div>
         )}
       </section>
+
+      {/* CRMLAB-208: conversas do contato por dia, compactas. `key` zera os dias abertos ao trocar. */}
+      {conversation.patientId !== null && (
+        <PatientHistoryCompact key={conversation.patientId} patientId={conversation.patientId} />
+      )}
     </div>
   );
 }

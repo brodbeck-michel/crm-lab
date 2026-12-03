@@ -355,7 +355,8 @@ não só aqui. O Console da Plataforma não avisa.
 ### Coluna 3 — Contexto do paciente (recolhível)
 - **Começa fechada (CRMLAB-74).** Só abre pelo botão [Contexto] do header. Aberta, continua
   aberta ao trocar de conversa até recarregar a página (não persiste — D-117).
-- Cadastro resumido, propostas da conversa (cartões clicáveis → modal), tags
+- Cadastro resumido, propostas da conversa (cartões clicáveis → modal), tags, histórico do contato
+  por dia (CRMLAB-208)
 - **"Vincular orçamento" (CRMLAB-129, D-298/D-299):** botão ao lado do título "Propostas", só com
   "Nascer do orçamento do Bitlab" ligada e conversa ativa do WhatsApp. Abre o `LinkBudgetModal`: orçamentos do
   Bitlab em "Novo orçamento" sem conversa (`GET /proposals?status=novo_contato&withoutConversation=true`)
@@ -367,6 +368,36 @@ não só aqui. O Console da Plataforma não avisa.
   `conversation.patientId` (D-079), que vem em `GET /conversations/:id`. Conversa anterior ao
   backfill da migração 003 tem `patientId: null` e **o link não é renderizado** — nem link
   quebrado, nem botão desabilitado sem explicação
+- **Seção "Histórico" (CRMLAB-208) — as conversas do contato por dia, em versão compacta.** Fica
+  por último na coluna, depois de Tags (abaixo de Propostas, sem empurrar as tags para depois de
+  uma lista longa). Componente `PatientHistoryCompact` (`components/patients/`). Só aparece com
+  `conversation.patientId` preenchido — `patientId: null` não mostra a seção. **Sem endpoint
+  novo:** usa os do CRMLAB-203 (D-341), sempre com `kind=message`:
+  - **Lista de dias:** `GET /patients/:id/timeline/days?kind=message&order=desc&limit=10&page=N`.
+    Cada linha: `Ter, 02/12/2026 · 14 mensagens` (`timelineDayLabel`/`timelineDayCount`, os
+    mesmos da Ficha). Começa com os **10 dias mais recentes, todos fechados**; o botão
+    **"Ver mais dias"** carrega a próxima página (+10) e some quando `page >= totalPages`. Vários
+    dias podem ficar abertos ao mesmo tempo.
+  - **Dia aberto:** `GET /patients/:id/timeline/days/:day?kind=message&order=asc`, buscado só ao
+    abrir. Balões compactos tipo SMS, **sem** o `MessageBubble` (largo, com mídia e menu):
+    paciente (`senderType: 'patient'`) à esquerda em `bg-chat-received`, atendente (`agent`) à
+    direita em `bg-chat-sent`, cada um com a hora (`HH:mm`, `text-chat-meta`); no balão da
+    atendente o nome (`senderName`) vai junto da hora. Mensagem `system` é uma linha pequena
+    centralizada.
+  - **Mídia só como rótulo:** `📷 Foto`, `🎤 Áudio`, `📄 PDF`, `📄 Documento`, `🎬 Vídeo`,
+    `Figurinha`, `📍 Localização`, `👤 Contato`, seguido da legenda quando houver (mesma regra de
+    `showsMessageText`: nome de arquivo não é legenda). Sem miniatura nem player — para ver a
+    mídia, "Ver ficha completa". Apagada: `🚫 Mensagem apagada`.
+  - **Só mensagens:** orçamentos e estágios ficam fora (já estão em Propostas). Entrada de outro
+    `kind` que venha no dia é ignorada.
+  - **Inclui a conversa aberta:** o histórico é do contato inteiro, de todas as conversas, com a
+    contagem que o backend devolve — não filtra a conversa em foco.
+  - Somente leitura (sem responder, reagir, editar ou apagar). Recorte por papel e fuso do
+    laboratório vêm do backend (D-341): a atendente vê só o que já via na Ficha. Não escuta WS —
+    os dados se renovam ao reabrir a coluna ou o dia (`staleTime` padrão). Dia com
+    `truncated: true` avisa "Mostrando as primeiras 500 mensagens deste dia."
+  - Estados: "Carregando histórico…", erro com "Tentar novamente", vazio "Nenhuma mensagem
+    registrada".
 
 ---
 

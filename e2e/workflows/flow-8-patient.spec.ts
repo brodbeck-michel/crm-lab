@@ -8,9 +8,11 @@
  *    semeado em `E2E_PATIENTS.carla`;
  *  - editar o cadastro PERSISTE: o teste recarrega a pagina e le de novo, em
  *    vez de confiar no estado que o React ja tinha em memoria;
- *  - a timeline pagina de verdade — a **pagina 2 alcança uma interacao que a
- *    pagina 1 nao mostra**. O alvo e escolhido pela API (a lista da pagina 2
- *    menos a da pagina 1), nunca "clicar em Próxima e ver se nao quebrou";
+ *  - o historico e agrupado por dia (CRMLAB-203, D-341): o dia mais recente
+ *    vem aberto com a conversa em baloes e o texto INTEIRO (acima dos 160 da
+ *    antiga previa); o cabecalho do dia abre e fecha; o filtro por tipo muda os
+ *    dias. A paginacao por dia (30 por pagina) fica nos testes de back e de
+ *    tela — no E2E exigiria mais de 30 dias de dado;
  *  - o cartao de orçamento da ficha abre o Modal da Proposta com o dado certo;
  *  - o caminho LGPD: **admin exporta**, e **quem nao e admin nao ve a secao**
  *    (com controle positivo ao lado — o nao-admin ve o resto da ficha, entao a
@@ -18,12 +20,12 @@
  *
  * Nenhuma string de fixture solta: tudo vem de `e2e-fixtures.ts`.
  */
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 import type {
-  ListPatientTimelineResponse,
+  GetPatientTimelineDayResponse,
+  ListPatientTimelineDaysResponse,
   PatientDetail,
   PatientExport,
-  PatientTimelineEntry,
   ProposalDetail,
 } from '@crm-lab/shared';
 import {
@@ -50,9 +52,6 @@ const CARLA = E2E_PATIENTS.carla;
 const MARCOS = E2E_PATIENTS.marcos;
 const FICHA = `/contacts/${CARLA.id}`;
 
-/** Mesmo `PAGE_SIZE` de `PatientTimeline.tsx` — a tela pede 20 por pagina. */
-const TIMELINE_PAGE_SIZE = 20;
-
 const LGPD_HEADING = 'Dados pessoais (LGPD)';
 
 /** Marca unica por execucao: o preview da mensagem vira o alvo do teste. */
@@ -72,56 +71,49 @@ async function fetchPatient(
   return (await response.json()) as PatientDetail;
 }
 
-async function fetchTimelinePage(
+async function fetchTimelineDays(
   request: APIRequestContext,
   token: string,
   patientId: string,
-  page: number,
-): Promise<ListPatientTimelineResponse> {
+  kind?: string,
+): Promise<ListPatientTimelineDaysResponse> {
   const response = await request.get(
-    `${API_URL}/patients/${patientId}/timeline?page=${page}&limit=${TIMELINE_PAGE_SIZE}&order=desc`,
+    `${API_URL}/patients/${patientId}/timeline/days${kind ? `?kind=${kind}` : ''}`,
     { headers: authHeaders(token) },
   );
   expect(response.status(), await response.text()).toBe(200);
-  return (await response.json()) as ListPatientTimelineResponse;
+  return (await response.json()) as ListPatientTimelineDaysResponse;
+}
+
+async function fetchTimelineDay(
+  request: APIRequestContext,
+  token: string,
+  patientId: string,
+  day: string,
+): Promise<GetPatientTimelineDayResponse> {
+  const response = await request.get(`${API_URL}/patients/${patientId}/timeline/days/${day}`, {
+    headers: authHeaders(token),
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()) as GetPatientTimelineDayResponse;
 }
 
 /**
- * Enche a timeline de Carla ate existir uma pagina 2.
- *
- * As mensagens sao mandadas pela ROTA de conversas (`POST
- * /conversations/:id/messages`), nao por INSERT: a timeline tem que enxergar o
- * mesmo caminho que a operacao real usa.
+ * Manda uma mensagem pela ROTA de conversas (`POST /conversations/:id/messages`),
+ * nao por INSERT: o historico tem que enxergar o mesmo caminho da operacao real.
  */
-async function sendMessages(
-  request: APIRequestContext,
-  token: string,
-  mark: string,
-  howMany: number,
-): Promise<void> {
-  for (let i = 1; i <= howMany; i += 1) {
-    const response = await request.post(
-      `${API_URL}/conversations/${E2E_CONVERSATIONS.atribuida.id}/messages`,
-      { headers: authHeaders(token), data: { content: `${mark} mensagem ${i}` } },
-    );
-    expect([200, 201]).toContain(response.status());
-  }
+async function sendMessage(request: APIRequestContext, token: string, content: string): Promise<void> {
+  const response = await request.post(
+    `${API_URL}/conversations/${E2E_CONVERSATIONS.atribuida.id}/messages`,
+    { headers: authHeaders(token), data: { content } },
+  );
+  expect([200, 201]).toContain(response.status());
 }
 
-/** Previa exibida na linha da timeline (o `preview` de `kind: 'message'`). */
-function previewOf(entry: PatientTimelineEntry): string | null {
-  return entry.kind === 'message' ? entry.preview : null;
-}
-
-/** Navega a timeline da ficha para a pagina pedida clicando em "Próxima". */
-async function goToTimelinePage(page: Page, target: number): Promise<void> {
-  const nav = page.getByRole('navigation', { name: 'Paginação de interações' });
-  await expect(nav).toBeVisible();
-  for (let current = 1; current < target; current += 1) {
-    await expect(nav).toContainText(`página ${current} de`);
-    await nav.getByRole('button', { name: 'Próxima' }).click();
-    await expect(nav).toContainText(`página ${current + 1} de`);
-  }
+/** `2026-12-03` -> `03/12/2026`, o pedaco do cabecalho do dia (`Qua, 03/12/2026`). */
+function dayHeaderDate(day: string): string {
+  const [year, month, date] = day.split('-');
+  return `${date}/${month}/${year}`;
 }
 
 test.describe('Fluxo 8: Ficha do Paciente (cadastro)', () => {
@@ -220,67 +212,78 @@ test.describe('Fluxo 8: Ficha do Paciente (cadastro)', () => {
   });
 });
 
-test.describe('Fluxo 8: Ficha do Paciente (timeline paginada)', () => {
-  test('a pagina 2 da timeline alcança interacao que a pagina 1 nao mostra', async ({
+test.describe('Fluxo 8: Ficha do Paciente (historico por dia)', () => {
+  test('o dia mais recente vem aberto com a conversa inteira em baloes', async ({
     page,
     request,
   }) => {
     const mark = runMark();
+    // Acima dos 160 caracteres da antiga previa: prova que o balao traz o texto inteiro.
+    const longa = `${mark} ${'texto longo do historico '.repeat(10)}fim-${mark}`;
     const token = await apiLogin(request, E2E_USERS.alfaAttendant);
+    await sendMessage(request, token, longa);
 
-    // Uma pagina cheia + folga: com 25 mensagens novas, a pagina 2 existe e
-    // carrega marcadores desta execucao.
-    await sendMessages(request, token, mark, TIMELINE_PAGE_SIZE + 5);
-
-    const primeira = await fetchTimelinePage(request, token, CARLA.id, 1);
-    const segunda = await fetchTimelinePage(request, token, CARLA.id, 2);
-    expect(primeira.pagination.totalPages).toBeGreaterThan(1);
-
-    const idsDaPrimeira = new Set(primeira.entries.map((entry) => entry.id));
-    const alvo = segunda.entries.find(
-      (entry) => !idsDaPrimeira.has(entry.id) && previewOf(entry)?.includes(mark) === true,
+    // O contrato: a mensagem esta no primeiro dia, com o Message completo.
+    const dias = await fetchTimelineDays(request, token, CARLA.id);
+    const hoje = dias.days[0];
+    expect(hoje, 'precisa haver ao menos um dia').toBeDefined();
+    const conteudo = await fetchTimelineDay(request, token, CARLA.id, (hoje as { day: string }).day);
+    const mensagem = conteudo.entries.find(
+      (entry) => entry.kind === 'message' && entry.message.content === longa,
     );
-    expect(alvo, 'a pagina 2 precisa trazer uma mensagem desta execucao').toBeDefined();
-    const textoAlvo = previewOf(alvo as PatientTimelineEntry) as string;
-
-    // Um texto que SO existe na pagina 1 — o controle positivo do "avancei".
-    const soNaPrimeira = primeira.entries
-      .map(previewOf)
-      .find((preview): preview is string => preview !== null && preview.includes(mark));
-    expect(soNaPrimeira).toBeDefined();
+    expect(mensagem, 'a mensagem desta execucao precisa estar no dia mais recente').toBeDefined();
 
     await loginAs(page, E2E_USERS.alfaAttendant);
     await gotoScreen(page, FICHA, CARLA.name);
-    await expect(page.getByRole('heading', { name: 'Histórico de interações' })).toBeVisible();
+    const historico = page.getByRole('region', { name: 'Histórico de interações' });
+    await expect(historico).toBeVisible();
 
-    // Pagina 1: tem o texto da pagina 1, NAO tem o alvo da pagina 2.
-    await expect(page.getByText(soNaPrimeira as string).first()).toBeVisible();
-    await expectAbsent(page, textoAlvo);
-
-    // Pagina 2: o alvo aparece, e o texto exclusivo da pagina 1 sai da tela.
-    await goToTimelinePage(page, 2);
-    await expect(page.getByText(textoAlvo).first()).toBeVisible();
-    await expectAbsent(page, soNaPrimeira as string);
+    const cabecalho = historico
+      .getByRole('button', { expanded: true })
+      .filter({ hasText: dayHeaderDate((hoje as { day: string }).day) });
+    await expect(cabecalho).toBeVisible();
+    // Texto inteiro, inclusive o final que a previa de 160 cortaria.
+    await expect(historico.getByText(`fim-${mark}`)).toBeVisible();
   });
 
-  test('o filtro por tipo muda o conteudo da timeline', async ({ page, request }) => {
+  test('o cabecalho do dia fecha e reabre a conversa', async ({ page, request }) => {
+    const mark = runMark();
     const token = await apiLogin(request, E2E_USERS.alfaAttendant);
-    const somenteOrcamentos = await request.get(
-      `${API_URL}/patients/${CARLA.id}/timeline?kind=proposal_created&limit=${TIMELINE_PAGE_SIZE}`,
-      { headers: authHeaders(token) },
-    );
-    expect(somenteOrcamentos.status()).toBe(200);
-    const entries = ((await somenteOrcamentos.json()) as ListPatientTimelineResponse).entries;
-    expect(entries.length).toBeGreaterThan(0);
-    expect(entries.every((entry) => entry.kind === 'proposal_created')).toBe(true);
+    await sendMessage(request, token, `${mark} abre e fecha`);
+    const hoje = (await fetchTimelineDays(request, token, CARLA.id)).days[0] as { day: string };
 
     await loginAs(page, E2E_USERS.alfaAttendant);
     await gotoScreen(page, FICHA, CARLA.name);
+    const historico = page.getByRole('region', { name: 'Histórico de interações' });
+    const cabecalho = historico.getByRole('button').filter({ hasText: dayHeaderDate(hoje.day) });
+
+    await expect(cabecalho).toHaveAttribute('aria-expanded', 'true');
+    await expect(historico.getByText(`${mark} abre e fecha`)).toBeVisible();
+
+    await cabecalho.click();
+    await expect(cabecalho).toHaveAttribute('aria-expanded', 'false');
+    await expectAbsent(page, `${mark} abre e fecha`);
+
+    await cabecalho.click();
+    await expect(historico.getByText(`${mark} abre e fecha`)).toBeVisible();
+  });
+
+  test('o filtro por tipo muda os dias e o conteudo', async ({ page, request }) => {
+    const token = await apiLogin(request, E2E_USERS.alfaAttendant);
+    const somenteOrcamentos = await fetchTimelineDays(request, token, CARLA.id, 'proposal_created');
+    expect(somenteOrcamentos.days.length).toBeGreaterThan(0);
+    // Sem mensagens no recorte: a contagem e de interacoes.
+    expect(somenteOrcamentos.days.every((day) => day.messageCount === 0)).toBe(true);
+
+    await loginAs(page, E2E_USERS.alfaAttendant);
+    await gotoScreen(page, FICHA, CARLA.name);
+    const historico = page.getByRole('region', { name: 'Histórico de interações' });
 
     await page.getByLabel('Filtrar tipo de interação').selectOption('proposal_created');
-    // "Orçamento criado" e o rotulo da especie; "Mensagem ·" e o da outra.
-    await expect(page.getByText('Orçamento criado').first()).toBeVisible();
-    await expectAbsent(page, 'Mensagem · Atendente');
+    const aberto = historico.getByRole('button', { expanded: true });
+    await expect(aberto).toContainText(/interaç/);
+    await expect(aberto).not.toContainText(/mensage/);
+    await expect(historico.getByText(/Orçamento criado/).first()).toBeVisible();
   });
 });
 

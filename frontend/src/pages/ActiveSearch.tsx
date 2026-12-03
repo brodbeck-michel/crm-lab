@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import type { LisBudgetAgeBand, PendingLisBudget } from '@crm-lab/shared';
 import { LIS_BUDGET_AGE_BANDS } from '@crm-lab/shared';
-import { useLisBudgetsFilters, useLisBudgetsPending, useLisBudgetsPendingSummary } from '@/api/lis';
+import {
+  fetchAllPendingLisBudgets,
+  useLisBudgetsFilters,
+  useLisBudgetsPending,
+  useLisBudgetsPendingSummary,
+} from '@/api/lis';
 import { useAuthStore } from '@/stores/auth.store';
 import { useUIStore } from '@/stores/ui.store';
 import { PageContainer, PageHeader } from '@/components/layout';
@@ -60,19 +65,16 @@ export default function ActiveSearch() {
   async function handleExportPdf() {
     if (!summary) return;
     try {
-      // PDF cobre a fila inteira (não só a página atual) — refaz o fetch
-      // sem paginação, mesmo filtro, para não exportar 20 de 34 linhas.
-      const full = await import('@/api/lis').then((m) =>
-        m.lisBudgetsApi.pending({
-          limit: 1000,
-          ...period,
-          attendantId: attendantId || undefined,
-          ageBand: ageBand || undefined,
-        }),
-      );
+      // PDF cobre a fila inteira (não só a página atual) — refaz o fetch,
+      // mesmo filtro, de 100 em 100 (teto da API, CRMLAB-209).
+      const budgets = await fetchAllPendingLisBudgets({
+        ...period,
+        attendantId: attendantId || undefined,
+        ageBand: ageBand || undefined,
+      });
       await generateActiveSearchPdf({
         summary,
-        budgets: full.budgets,
+        budgets,
         brandName: theme?.brandName || tenant?.name || 'Laboratório',
         theme,
         filters: {

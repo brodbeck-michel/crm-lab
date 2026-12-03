@@ -4553,6 +4553,8 @@ fila de cobrança sem depender da gestão.
 - **Menu:** "Busca Ativa" saiu do grupo Gestão e virou item solto logo abaixo de "Digitalizações",
   para atendente, gestor e admin. Mesma tela, valores e Exportar PDF.
 - Testes: `lis-analytics.spec.ts` (+3, papéis) e `route-config.spec.ts` ajustado.
+- **CRMLAB-209 (mesma branch):** Exportar PDF nunca funcionou — pedia `limit: 1000` e a API aceita 100.
+  Agora busca de 100 em 100 (`fetchAllPendingLisBudgets`); teste `api/lis.spec.ts`.
 
 ### 🔄 CRMLAB-204 — Requisição com total menor não gravava e a sync entrava em loop (2026-12-02, em desenvolvimento)
 

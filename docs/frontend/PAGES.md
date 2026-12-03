@@ -1636,7 +1636,9 @@ distribuição por faixa etária com o percentual de cada uma, e a fila de traba
 Dois cuidados que valem mais que o layout:
 
 - **O PDF cobre a fila inteira, não a página atual.** A tela pagina de 20 em 20; exportar sem
-  refazer o fetch mandaria 20 de 148 linhas para quem for cobrar.
+  refazer o fetch mandaria 20 de 148 linhas para quem for cobrar. O fetch vai **de 100 em 100**
+  (`fetchAllPendingLisBudgets`, teto `limit` da API, §10.2) até `pagination.totalPages`: até o
+  CRMLAB-209 pedia `limit: 1000` numa chamada só, a API recusava e o botão nunca funcionou.
 - **Os filtros ligados vão impressos** no topo, o período sempre (D-334). Uma lista filtrada por
   atendente que não diz isso vira, na mão de quem recebe, "a carteira inteira".
 

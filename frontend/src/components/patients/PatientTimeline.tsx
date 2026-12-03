@@ -3,33 +3,36 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type {
   ConversationChannel,
-  ListPatientTimelineQuery,
-  MessageType,
-  PatientTimelineEntry,
+  GetPatientTimelineDayQuery,
+  ListPatientTimelineDaysQuery,
+  PatientTimelineDay,
+  PatientTimelineDayEntry,
   PatientTimelineKind,
-  SenderType,
 } from '@crm-lab/shared';
 import { PROPOSAL_STATUS_LABELS } from '@crm-lab/shared';
 import { patientsApi } from '@/api/patients';
 import { queryKeys } from '@/api/query-keys';
-import { DateDisplay, EmptyState, MoneyDisplay, Pagination } from '@/components/shared';
-import { Button, Chip, Select } from '@/components/ui';
+import { MessageBubble, bubbleTypeFor } from '@/components/conversation';
+import { EmptyState, MoneyDisplay, Pagination } from '@/components/shared';
+import { Button, Select } from '@/components/ui';
 import { useUIStore } from '@/stores/ui.store';
 
 /**
- * Histórico de interações — `GET /patients/:id/timeline` (API_CONTRACTS.md §2c).
+ * Histórico de interações — agrupado por DIA (CRMLAB-203, D-341).
  *
- * A resposta é uma UNIÃO DISCRIMINADA por `kind`: o `switch` abaixo é
- * exaustivo por construção (o `default` recebe `never`), então uma quinta
- * espécie no contrato quebra o typecheck em vez de sumir da tela em silêncio.
- * `entry.id` é `"<kind>:<uuid>"` e serve SÓ de `key` — não é id de recurso.
+ * `GET /patients/:id/timeline/days` dá a lista de dias (data LOCAL do
+ * laboratório), paginada por dia; cada dia aberto busca o seu conteúdo em
+ * `GET /patients/:id/timeline/days/:day`, que traz o `Message` completo. A
+ * conversa do dia aparece em balões (o mesmo `MessageBubble` do Atendimento,
+ * só leitura) e os eventos — abertura de conversa, orçamento, estágio — viram
+ * uma linha centralizada na hora em que aconteceram.
  *
- * Paginação é de verdade: a tela avança pelas páginas do servidor e diz em
- * qual está. Carregar só a primeira e chamar de histórico foi exatamente a
- * pendência D7 da Onda 5.
+ * Ao carregar, o primeiro dia da lista vem aberto; vários podem ficar abertos.
+ * A ordem escolhida vale para a lista de dias; dentro do dia é sempre a ordem
+ * da conversa (mais antiga em cima).
  */
 
-const PAGE_SIZE = 20;
+const DAYS_PAGE_SIZE = 30;
 
 const KIND_FILTER_OPTIONS = [
   { value: 'all', label: 'Todas as interações' },
@@ -51,24 +54,7 @@ const CHANNEL_LABEL: Readonly<Record<ConversationChannel, string>> = {
   direct: 'Direto',
 };
 
-const SENDER_LABEL: Readonly<Record<SenderType, string>> = {
-  patient: 'Contato',
-  agent: 'Atendente',
-  system: 'Sistema',
-};
-
-const MESSAGE_TYPE_LABEL: Readonly<Record<MessageType, string>> = {
-  text: 'Texto',
-  image: 'Imagem',
-  audio: 'Áudio',
-  pdf: 'PDF',
-  doc: 'Documento',
-  // CRMLAB-70 (D-234)
-  video: 'Vídeo',
-  sticker: 'Figurinha',
-  location: 'Localização',
-  contact: 'Contato',
-};
+const WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] as const;
 
 function isKind(value: string): value is PatientTimelineKind {
   return (
@@ -79,34 +65,71 @@ function isKind(value: string): value is PatientTimelineKind {
   );
 }
 
+/**
+ * `YYYY-MM-DD` (já é a data local do laboratório) -> `Ter, 02/12/2026`. Lido
+ * como data de calendário em UTC de propósito: o fuso do navegador não pode
+ * empurrar o dia para trás.
+ */
+export function timelineDayLabel(day: string): string {
+  const [year, month, date] = day.split('-').map(Number);
+  if (!year || !month || !date) return day;
+  const weekday = WEEKDAY_SHORT[new Date(Date.UTC(year, month - 1, date)).getUTCDay()] ?? '';
+  return `${weekday}, ${String(date).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+}
+
+/** `14 mensagens` / `1 mensagem`; com filtro sem mensagem, conta as interações. */
+export function timelineDayCount(day: PatientTimelineDay): string {
+  if (day.messageCount > 0) {
+    return day.messageCount === 1 ? '1 mensagem' : `${day.messageCount} mensagens`;
+  }
+  return day.entryCount === 1 ? '1 interação' : `${day.entryCount} interações`;
+}
+
+function timeOf(iso: string): string {
+  return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
 export interface PatientTimelineProps {
   patientId: string;
 }
 
 export function PatientTimeline({ patientId }: PatientTimelineProps) {
-  const openModal = useUIStore((state) => state.openModal);
   const [page, setPage] = useState(1);
   const [kindFilter, setKindFilter] = useState('all');
   const [order, setOrder] = useState<'asc' | 'desc'>('desc');
+  /** `null` = ninguém mexeu ainda nesta página: vale o padrão (primeiro dia aberto). */
+  const [openDays, setOpenDays] = useState<ReadonlySet<string> | null>(null);
 
-  const filters = useMemo<ListPatientTimelineQuery>(
-    () => ({
-      page,
-      limit: PAGE_SIZE,
-      order,
-      ...(isKind(kindFilter) ? { kind: kindFilter } : {}),
-    }),
-    [page, order, kindFilter],
+  const kind = isKind(kindFilter) ? kindFilter : undefined;
+
+  const filters = useMemo<ListPatientTimelineDaysQuery>(
+    () => ({ page, limit: DAYS_PAGE_SIZE, order, ...(kind ? { kind } : {}) }),
+    [page, order, kind],
   );
 
-  const timelineQuery = useQuery({
-    queryKey: queryKeys.patientTimeline(patientId, filters),
-    queryFn: () => patientsApi.timeline(patientId, filters),
+  const daysQuery = useQuery({
+    queryKey: queryKeys.patientTimelineDays(patientId, filters),
+    queryFn: () => patientsApi.timelineDays(patientId, filters),
     enabled: patientId.length > 0,
   });
 
-  const pagination = timelineQuery.data?.pagination;
-  const entries = timelineQuery.data?.entries ?? [];
+  const pagination = daysQuery.data?.pagination;
+  const days = daysQuery.data?.days ?? [];
+  const firstDay = days[0]?.day;
+  const effectiveOpen: ReadonlySet<string> =
+    openDays ?? (firstDay !== undefined ? new Set([firstDay]) : new Set());
+
+  function goTo(nextPage: number) {
+    setPage(nextPage);
+    setOpenDays(null);
+  }
+
+  function toggleDay(day: string) {
+    const next = new Set(effectiveOpen);
+    if (next.has(day)) next.delete(day);
+    else next.add(day);
+    setOpenDays(next);
+  }
 
   return (
     <section aria-labelledby="patient-timeline-heading" className="flex flex-col gap-md">
@@ -123,7 +146,7 @@ export function PatientTimeline({ patientId }: PatientTimelineProps) {
               value={kindFilter}
               onChange={(event) => {
                 setKindFilter(event.target.value);
-                setPage(1);
+                goTo(1);
               }}
             />
           </div>
@@ -134,26 +157,26 @@ export function PatientTimeline({ patientId }: PatientTimelineProps) {
               value={order}
               onChange={(event) => {
                 setOrder(event.target.value === 'asc' ? 'asc' : 'desc');
-                setPage(1);
+                goTo(1);
               }}
             />
           </div>
         </div>
       </div>
 
-      {timelineQuery.isLoading ? (
+      {daysQuery.isLoading ? (
         <p className="m-0 font-body text-body text-neutral-600">Carregando histórico...</p>
-      ) : timelineQuery.isError ? (
+      ) : daysQuery.isError ? (
         <EmptyState
           message="Não foi possível carregar o histórico"
           hint="Verifique a conexão e tente novamente."
           action={
-            <Button variant="secondary" onClick={() => void timelineQuery.refetch()}>
+            <Button variant="secondary" onClick={() => void daysQuery.refetch()}>
               Tentar novamente
             </Button>
           }
         />
-      ) : entries.length === 0 ? (
+      ) : days.length === 0 ? (
         <EmptyState
           message="Nenhuma interação registrada"
           hint="Mensagens, orçamentos e mudanças de estágio aparecem aqui assim que acontecerem."
@@ -161,22 +184,19 @@ export function PatientTimeline({ patientId }: PatientTimelineProps) {
       ) : (
         <>
           <ol className="m-0 flex list-none flex-col gap-sm p-0">
-            {entries.map((entry) => (
-              <li
-                key={entry.id}
-                className="flex flex-col gap-xs rounded-md border border-neutral-300 bg-neutral-100 px-md py-sm"
-              >
-                <TimelineEntryBody
-                  entry={entry}
-                  onOpenProposal={(id) => openModal({ kind: 'proposal', id })}
-                />
-              </li>
+            {days.map((day) => (
+              <TimelineDay
+                key={day.day}
+                patientId={patientId}
+                day={day}
+                kind={kind}
+                open={effectiveOpen.has(day.day)}
+                onToggle={() => toggleDay(day.day)}
+              />
             ))}
           </ol>
 
-          {pagination && (
-            <Pagination pagination={pagination} onPageChange={setPage} itemLabel="interações" />
-          )}
+          {pagination && <Pagination pagination={pagination} onPageChange={goTo} itemLabel="dias" />}
         </>
       )}
 
@@ -188,86 +208,141 @@ export function PatientTimeline({ patientId }: PatientTimelineProps) {
   );
 }
 
-interface TimelineEntryBodyProps {
-  entry: PatientTimelineEntry;
+interface TimelineDayProps {
+  patientId: string;
+  day: PatientTimelineDay;
+  kind: PatientTimelineKind | undefined;
+  open: boolean;
+  onToggle: () => void;
+}
+
+function TimelineDay({ patientId, day, kind, open, onToggle }: TimelineDayProps) {
+  const panelId = `patient-timeline-day-${day.day}`;
+  return (
+    <li className="flex flex-col rounded-md border border-neutral-300 bg-neutral-100">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={onToggle}
+        className="flex w-full cursor-pointer items-center gap-sm rounded-md px-md py-sm text-left font-body text-text hover:bg-neutral-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <span aria-hidden="true" className="text-caption text-neutral-600">
+          {open ? '▼' : '▶'}
+        </span>
+        <span className="text-label font-semibold">{timelineDayLabel(day.day)}</span>
+        <span className="text-caption text-neutral-600">· {timelineDayCount(day)}</span>
+      </button>
+      {open && (
+        <div id={panelId} className="border-t border-neutral-300">
+          <TimelineDayContent patientId={patientId} day={day.day} kind={kind} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+interface TimelineDayContentProps {
+  patientId: string;
+  day: string;
+  kind: PatientTimelineKind | undefined;
+}
+
+function TimelineDayContent({ patientId, day, kind }: TimelineDayContentProps) {
+  const openModal = useUIStore((state) => state.openModal);
+  const filters = useMemo<GetPatientTimelineDayQuery>(
+    () => ({ order: 'asc', ...(kind ? { kind } : {}) }),
+    [kind],
+  );
+  const dayQuery = useQuery({
+    queryKey: queryKeys.patientTimelineDay(patientId, day, filters),
+    queryFn: () => patientsApi.timelineDay(patientId, day, filters),
+  });
+
+  if (dayQuery.isLoading) {
+    return (
+      <p className="m-0 px-md py-sm font-body text-body text-neutral-600">Carregando conversa...</p>
+    );
+  }
+  if (dayQuery.isError || !dayQuery.data) {
+    return (
+      <div className="flex flex-wrap items-center gap-sm px-md py-sm">
+        <span className="font-body text-body text-neutral-600">
+          Não foi possível carregar este dia.
+        </span>
+        <Button variant="secondary" size="sm" onClick={() => void dayQuery.refetch()}>
+          Tentar novamente
+        </Button>
+      </div>
+    );
+  }
+
+  const { entries, truncated } = dayQuery.data;
+  return (
+    <div className="flex flex-col gap-sm rounded-b-md bg-chat-bg px-md py-md">
+      {truncated && (
+        <p className="m-0 font-body text-caption text-neutral-700">
+          Mostrando as primeiras 500 interações deste dia.
+        </p>
+      )}
+      {entries.length === 0 ? (
+        <p className="m-0 font-body text-body text-neutral-600">Nada neste dia.</p>
+      ) : (
+        entries.map((entry) => (
+          <DayEntry
+            key={entry.id}
+            entry={entry}
+            onOpenProposal={(id) => openModal({ kind: 'proposal', id })}
+          />
+        ))
+      )}
+    </div>
+  );
+}
+
+interface DayEntryProps {
+  entry: PatientTimelineDayEntry;
   onOpenProposal: (proposalId: string) => void;
 }
 
-/** Uma espécie, um corpo. O `switch` é em `kind` — nunca em campo presente. */
-function TimelineEntryBody({ entry, onOpenProposal }: TimelineEntryBodyProps) {
+/** Uma espécie, um desenho. O `switch` é em `kind` — nunca em campo presente. */
+function DayEntry({ entry, onOpenProposal }: DayEntryProps) {
   switch (entry.kind) {
-    case 'conversation_started':
+    case 'message':
+      // Sem handlers: o histórico é só leitura (nada de responder, reagir, apagar).
       return (
-        <>
-          <EntryHeader label="Conversa iniciada" at={entry.at}>
-            <Chip tone="inactive">{CHANNEL_LABEL[entry.channel]}</Chip>
-          </EntryHeader>
-          <p className="m-0 font-body text-caption text-neutral-600">
-            Conversa #{entry.conversationId.slice(0, 8)}
-          </p>
-        </>
+        <div className="flex min-w-0 flex-col">
+          <MessageBubble type={bubbleTypeFor(entry.message.senderType)} message={entry.message} />
+        </div>
       );
 
-    case 'message':
-      return (
-        <>
-          <EntryHeader label={`Mensagem · ${SENDER_LABEL[entry.senderType]}`} at={entry.at}>
-            {entry.messageType !== 'text' && (
-              <Chip tone="inactive">{MESSAGE_TYPE_LABEL[entry.messageType]}</Chip>
-            )}
-          </EntryHeader>
-          <p className="m-0 font-body text-body text-text">
-            {entry.preview.length > 0 ? (
-              entry.preview
-            ) : (
-              <span className="text-neutral-600">
-                Sem texto — {MESSAGE_TYPE_LABEL[entry.messageType].toLowerCase()}
-              </span>
-            )}
-          </p>
-          <p className="m-0 font-body text-caption text-neutral-600">
-            {entry.senderName ?? 'Sem identificação'} · prévia de até 160 caracteres
-          </p>
-        </>
-      );
+    case 'conversation_started':
+      return <EventLine at={entry.at}>Conversa iniciada · {CHANNEL_LABEL[entry.channel]}</EventLine>;
 
     case 'proposal_created':
       return (
-        <>
-          <EntryHeader label="Orçamento criado" at={entry.at}>
-            <Chip tone="positive">{PROPOSAL_STATUS_LABELS[entry.status]}</Chip>
-          </EntryHeader>
-          <div className="flex flex-wrap items-center gap-sm font-body text-body text-text">
-            <MoneyDisplay value={entry.totalPrice} variant="full" />
-            <span className="text-caption text-neutral-600">
-              desconto de {entry.discountPercent}% · por {entry.createdByName}
-            </span>
-          </div>
-          <div>
-            <Button variant="secondary" size="sm" onClick={() => onOpenProposal(entry.proposalId)}>
-              Abrir orçamento
-            </Button>
-          </div>
-        </>
+        <EventLine at={entry.at}>
+          Orçamento criado · <MoneyDisplay value={entry.totalPrice} variant="full" /> ·{' '}
+          {PROPOSAL_STATUS_LABELS[entry.status]}
+          {entry.createdByName ? ` · por ${entry.createdByName}` : ''} ·{' '}
+          <button
+            type="button"
+            onClick={() => onOpenProposal(entry.proposalId)}
+            className="cursor-pointer font-semibold text-accent-700 underline hover:text-accent-800"
+          >
+            Abrir orçamento
+          </button>
+        </EventLine>
       );
 
     case 'proposal_stage_changed':
       return (
-        <>
-          <EntryHeader label="Mudança de estágio" at={entry.at} />
-          <p className="m-0 font-body text-body text-text">
-            {entry.from === null ? 'Criado em' : `${PROPOSAL_STATUS_LABELS[entry.from]} →`}{' '}
-            {PROPOSAL_STATUS_LABELS[entry.to]}
-          </p>
-          <p className="m-0 font-body text-caption text-neutral-600">
-            {entry.changedByName ?? 'Automático'}
-          </p>
-          <div>
-            <Button variant="secondary" size="sm" onClick={() => onOpenProposal(entry.proposalId)}>
-              Abrir orçamento
-            </Button>
-          </div>
-        </>
+        <EventLine at={entry.at}>
+          Estágio:{' '}
+          {entry.from === null ? 'criado em ' : `${PROPOSAL_STATUS_LABELS[entry.from]} → `}
+          {PROPOSAL_STATUS_LABELS[entry.to]}
+          {entry.changedByName ? ` · por ${entry.changedByName}` : ' · automático'}
+        </EventLine>
       );
 
     default: {
@@ -278,19 +353,11 @@ function TimelineEntryBody({ entry, onOpenProposal }: TimelineEntryBodyProps) {
   }
 }
 
-interface EntryHeaderProps {
-  label: string;
-  at: string;
-  children?: ReactNode;
-}
-
-function EntryHeader({ label, at, children }: EntryHeaderProps) {
+function EventLine({ at, children }: { at: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-sm">
-      <span className="font-body text-label font-semibold text-text">{label}</span>
-      {children}
-      <span className="ml-auto font-body text-caption text-neutral-600">
-        <DateDisplay value={at} variant="absolute" />
+    <div role="note" className="flex justify-center py-xs">
+      <span className="rounded-pill border border-neutral-200 bg-surface px-md py-xs text-center font-body text-caption text-neutral-700 shadow-sm">
+        {children} · {timeOf(at)}
       </span>
     </div>
   );

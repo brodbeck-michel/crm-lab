@@ -8100,3 +8100,26 @@ Requisição, Busca Ativa, propostas).
 valor de cotação; manter a §11.1 nos valores evita mexer no "Orçado".
 **Impacto:** backend `lis-import.repository.ts` (`upsertBudget`); teste em `lis-sync.spec.ts`.
 BUSINESS_RULES §11.1, SERVICES §24.
+
+### D-341: Histórico de interações da ficha agrupado por dia, com a conversa em balões (CRMLAB-203)
+**Contexto:** na ficha do contato, o Histórico de interações era uma lista corrida de cartões
+(20 por página, prévia de 160 caracteres). Para ler a conversa de um dia era preciso descer
+cartão por cartão, e um mesmo dia ficava cortado entre páginas.
+**Decisão** (dono do produto, 03/12/2026):
+1. A ficha mostra uma lista de **dias** com a contagem de mensagens. O dia é a **data local do
+   laboratório** (`businessHours.timezone`), não a UTC.
+2. Clicar no dia abre a conversa daquele dia em **balões**, como no Atendimento: texto completo e
+   mídia, somente leitura.
+3. Abertura de conversa, orçamento criado, mudança de estágio e mensagem de sistema ficam **no
+   dia**, como linha de evento na hora em que aconteceram. Filtro de tipo e ordem continuam.
+4. Ao carregar, o dia mais recente vem aberto e os outros fechados; vários podem ficar abertos.
+5. Dois endpoints novos: `GET /patients/:id/timeline/days` (dias, paginado por **dia**) e
+   `GET /patients/:id/timeline/days/:day` (entradas do dia com o `Message` completo, teto de 500 e
+   `truncated`). Ambos com o **mesmo recorte** de `GET /patients/:id/timeline` (D-060/D-273).
+   `GET /patients/:id/timeline` continua existindo, sem mudança.
+**Motivo:** ler o histórico como conversa, dia a dia. Paginar por dia evita cortar o dia ao meio;
+buscar o conteúdo só ao abrir mantém a ficha leve.
+**Impacto:** `shared/types/patient.types.ts`; backend `patient.repository.ts`,
+`message.repository.ts` (leitura por ids), `patient.service.ts`, `patient.routes.ts`; frontend
+`PatientTimeline.tsx`, `api/patients.ts`, `api/query-keys.ts`. API_CONTRACTS §2c, PAGES (ficha do
+contato).

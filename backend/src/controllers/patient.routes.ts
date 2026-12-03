@@ -6,6 +6,8 @@
  *   GET   /api/v1/patients/:id             cadastro + contadores
  *   PATCH /api/v1/patients/:id             edita o cadastro
  *   GET   /api/v1/patients/:id/timeline    historico de interacoes
+ *   GET   /api/v1/patients/:id/timeline/days        dias com interacao (D-341)
+ *   GET   /api/v1/patients/:id/timeline/days/:day   entradas de um dia (D-341)
  *   GET   /api/v1/patients/:id/export      LGPD — dump do titular (admin)
  *   POST  /api/v1/patients/:id/anonymize   LGPD — apagamento (admin)
  *   POST  /api/v1/patients/:id/inactivate  inativa o cadastro (qualquer papel, D-132)
@@ -29,7 +31,11 @@ import type {
   AnonymizePatientRequest,
   AnonymizePatientResponse,
   CreatePatientRequest,
+  GetPatientTimelineDayQuery,
+  GetPatientTimelineDayResponse,
   InactivatePatientRequest,
+  ListPatientTimelineDaysQuery,
+  ListPatientTimelineDaysResponse,
   ListPatientTimelineQuery,
   ListPatientTimelineResponse,
   ListPatientsQuery,
@@ -45,8 +51,10 @@ import { denyPlatformOperator, requireAuth } from '../http/middleware/auth.js';
 import { validate, validated } from '../http/middleware/validate.js';
 import { phoneDigits, PatientRepository } from '../repositories/patient.repository.js';
 import { createAuditService } from '../services/audit.service.js';
+import { readBusinessHours } from '../services/channel-settings.service.js';
 import {
   MAX_LIMIT,
+  MAX_TIMELINE_DAYS_LIMIT,
   MAX_TIMELINE_LIMIT,
   PatientService,
 } from '../services/patient.service.js';
@@ -192,6 +200,37 @@ export const timelineQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).optional(),
 });
 
+const timelineKindSchema = z
+  .enum(['conversation_started', 'message', 'proposal_created', 'proposal_stage_changed'])
+  .optional();
+
+/** Timeline por dia (D-341): `limit` conta DIAS. */
+export const timelineDaysQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(MAX_TIMELINE_DAYS_LIMIT).optional(),
+  kind: timelineKindSchema,
+  order: z.enum(['asc', 'desc']).optional(),
+});
+
+export const timelineDayQuerySchema = z.object({
+  kind: timelineKindSchema,
+  order: z.enum(['asc', 'desc']).optional(),
+});
+
+/** `YYYY-MM-DD` que e data REAL (rejeita `2026-02-30`), antes de virar `::date` no banco. */
+function isRealDate(value: string): boolean {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export const timelineDayParamSchema = z.object({
+  id: z.uuid(),
+  day: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+    .refine(isRealDate, 'Data inexistente'),
+});
+
 export const anonymizePatientSchema = z
   .object({ reason: z.string().trim().min(1).max(500) })
   .strict();
@@ -219,6 +258,8 @@ export function createPatientService(deps: ApiModuleDeps): PatientService {
   return new PatientService({
     patients: new PatientRepository(deps.db),
     audit: createAuditService(deps.db),
+    timezoneOf: async (tenantId) =>
+      (await deps.db.withTenant(tenantId, (tx) => readBusinessHours(tx, tenantId))).timezone,
   });
 }
 
@@ -261,6 +302,24 @@ export function getPatientTimeline(service: PatientService): RequestHandler {
     const { id } = validated<{ id: string }>(req, 'params');
     const query = validated<ListPatientTimelineQuery>(req, 'query');
     const body: ListPatientTimelineResponse = await service.timeline(getContext(req), id, query);
+    res.status(200).json(body);
+  });
+}
+
+export function getPatientTimelineDays(service: PatientService): RequestHandler {
+  return handle(async (req, res) => {
+    const { id } = validated<{ id: string }>(req, 'params');
+    const query = validated<ListPatientTimelineDaysQuery>(req, 'query');
+    const body: ListPatientTimelineDaysResponse = await service.timelineDays(getContext(req), id, query);
+    res.status(200).json(body);
+  });
+}
+
+export function getPatientTimelineDay(service: PatientService): RequestHandler {
+  return handle(async (req, res) => {
+    const { id, day } = validated<{ id: string; day: string }>(req, 'params');
+    const query = validated<GetPatientTimelineDayQuery>(req, 'query');
+    const body: GetPatientTimelineDayResponse = await service.timelineDay(getContext(req), id, day, query);
     res.status(200).json(body);
   });
 }
@@ -350,6 +409,22 @@ export function patientModule(deps: ApiModuleDeps): ApiModule {
     validate(patientIdParamSchema, 'params'),
     validate(timelineQuerySchema, 'query'),
     getPatientTimeline(service),
+  );
+
+  router.get(
+    '/:id/timeline/days',
+    ...guards,
+    validate(patientIdParamSchema, 'params'),
+    validate(timelineDaysQuerySchema, 'query'),
+    getPatientTimelineDays(service),
+  );
+
+  router.get(
+    '/:id/timeline/days/:day',
+    ...guards,
+    validate(timelineDayParamSchema, 'params'),
+    validate(timelineDayQuerySchema, 'query'),
+    getPatientTimelineDay(service),
   );
 
   router.get(

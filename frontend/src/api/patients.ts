@@ -2,7 +2,11 @@ import type {
   AnonymizePatientRequest,
   AnonymizePatientResponse,
   CreatePatientRequest,
+  GetPatientTimelineDayQuery,
+  GetPatientTimelineDayResponse,
   InactivatePatientRequest,
+  ListPatientTimelineDaysQuery,
+  ListPatientTimelineDaysResponse,
   ListPatientTimelineQuery,
   ListPatientTimelineResponse,
   ListPatientsQuery,
@@ -44,6 +48,17 @@ export const patientsApi = {
 
   timeline: (id: string, query: ListPatientTimelineQuery = {}) =>
     http.get<ListPatientTimelineResponse>(`/patients/${id}/timeline`, query as QueryParams),
+
+  /** Dias com interação, paginados por dia (CRMLAB-203, D-341). */
+  timelineDays: (id: string, query: ListPatientTimelineDaysQuery = {}) =>
+    http.get<ListPatientTimelineDaysResponse>(`/patients/${id}/timeline/days`, query as QueryParams),
+
+  /** Tudo de um dia local (`YYYY-MM-DD`), com o `Message` completo (D-341). */
+  timelineDay: (id: string, day: string, query: GetPatientTimelineDayQuery = {}) =>
+    http.get<GetPatientTimelineDayResponse>(
+      `/patients/${id}/timeline/days/${day}`,
+      query as QueryParams,
+    ),
 
   /** LGPD, admin apenas (D-062). Gera audit log `export_patient_data` no servidor. */
   export: (id: string) => http.get<PatientExport>(`/patients/${id}/export`),

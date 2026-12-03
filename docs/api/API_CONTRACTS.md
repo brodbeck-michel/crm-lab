@@ -2048,7 +2048,7 @@ A tela faz três chamadas, cada uma com sua chave de cache:
 | Bloco da tela | Chamada |
 |---|---|
 | Cadastro + contadores | `GET /patients/:id` |
-| Histórico de interações | `GET /patients/:id/timeline` |
+| Histórico de interações | `GET /patients/:id/timeline/days` + `GET /patients/:id/timeline/days/:day` (por dia, D-341) |
 | Propostas do paciente | `GET /proposals?patientId=<id>` |
 
 **Response (200):** o `PatientDetail` **cru** (regra de envelope).
@@ -2197,8 +2197,103 @@ Histórico de interações: mensagens, propostas e mudanças de estágio em **um
   visíveis ao solicitante e propostas visíveis por D-042. Sem isso a timeline seria um caminho
   lateral para o atendente ler a conversa de outro atendente.
 - `total` conta as entradas do recorte, não as do laboratório.
+- Continua valendo como lista corrida; a ficha do contato passou a usar a versão **por dia**
+  abaixo (CRMLAB-203, D-341).
 
 **Erros:** `NOT_FOUND` (404), `VALIDATION_ERROR` (400), `FORBIDDEN` (403, `platform_operator`)
+
+### GET /patients/:id/timeline/days
+Histórico **agrupado por dia** (CRMLAB-203, D-341): a lista de dias que têm interação, com a
+contagem. É o que a ficha do contato mostra; o conteúdo de cada dia vem de
+`GET /patients/:id/timeline/days/:day`.
+
+**Query Params:**
+```
+?page=1&limit=30          (default 30, máx. 100 — conta DIAS, não entradas)
+?kind=message|conversation_started|proposal_created|proposal_stage_changed
+?order=desc|asc           (default: desc — dia mais recente primeiro)
+```
+
+**Response (200):**
+```json
+{
+  "days": [
+    { "day": "2026-12-02", "messageCount": 14, "entryCount": 17 },
+    { "day": "2026-12-01", "messageCount": 6, "entryCount": 6 }
+  ],
+  "timezone": "America/Sao_Paulo",
+  "pagination": { "page": 1, "limit": 30, "total": 9, "totalPages": 1 }
+}
+```
+
+- `day` é a **data local do laboratório** (`businessHours.timezone`, devolvido em `timezone`),
+  `YYYY-MM-DD`, e não a data UTC: mensagem das 23h de Brasília entra no dia dela, não no seguinte.
+- `messageCount` = entradas `kind: "message"` do dia; `entryCount` = todas as entradas do dia
+  (mensagens + aberturas de conversa + orçamentos + mudanças de estágio). As duas respeitam `kind`.
+- Paginação por **dia**: um dia nunca fica cortado entre duas páginas. `total` = dias.
+- **Mesmo recorte** de `GET /patients/:id/timeline` (D-060/D-273): o dia que só tem conversa do
+  colega não aparece para o atendente, e as contagens são do recorte.
+
+**Erros:** `NOT_FOUND` (404), `VALIDATION_ERROR` (400), `FORBIDDEN` (403, `platform_operator`)
+
+### GET /patients/:id/timeline/days/:day
+Tudo o que aconteceu num dia (CRMLAB-203, D-341), para a tela montar a conversa em balões.
+`:day` = `YYYY-MM-DD`, data local do laboratório (a mesma de `/timeline/days`).
+
+**Query Params:**
+```
+?kind=message|conversation_started|proposal_created|proposal_stage_changed
+?order=asc|desc           (default: asc — como se lê uma conversa)
+```
+
+**Response (200):**
+```json
+{
+  "day": "2026-12-02",
+  "entries": [
+    {
+      "id": "conversation_started:a7f3c2d1-4e58-49b6-8c02-7d1e5f9a3b64",
+      "kind": "conversation_started",
+      "at": "2026-12-02T12:10:00.000Z",
+      "conversationId": "a7f3c2d1-4e58-49b6-8c02-7d1e5f9a3b64",
+      "channel": "whatsapp"
+    },
+    {
+      "id": "message:b1d4e7a9-5c62-4e30-9f81-2a7c8b3d6e05",
+      "kind": "message",
+      "at": "2026-12-02T12:12:00.000Z",
+      "message": { "id": "b1d4e7a9-5c62-4e30-9f81-2a7c8b3d6e05", "senderType": "patient", "content": "Bom dia, quanto custa o hemograma?" }
+    },
+    {
+      "id": "proposal_created:6d9a4c2b-71e5-4f18-8b0a-3c5d2e9f1a44",
+      "kind": "proposal_created",
+      "at": "2026-12-02T12:20:00.000Z",
+      "proposalId": "6d9a4c2b-71e5-4f18-8b0a-3c5d2e9f1a44",
+      "status": "orcamento_enviado",
+      "discountPercent": 10,
+      "totalPrice": 179.80,
+      "createdByName": "Maria Souza"
+    }
+  ],
+  "truncated": false
+}
+```
+
+- `entries[]` é a união `PatientTimelineDayEntry`. As espécies `conversation_started`,
+  `proposal_created` e `proposal_stage_changed` têm o **mesmo shape** de `/timeline`. A de
+  `message` troca `preview`/`senderType`/… pelo **`Message` completo** (o mesmo de
+  `GET /conversations/:id/messages`: texto inteiro, `media`, `quoted`, `reactions`, `template`;
+  apagada sai com `content` vazio — D-220/D-234). O exemplo acima abrevia o `Message`.
+  Mensagem de sistema vem como `message` com `senderType: "system"`.
+- Ordem `at ASC, id ASC` por padrão; `order=desc` inverte.
+- Teto de **500 entradas** por dia: passou disso, vêm as 500 primeiras na ordem pedida e
+  `truncated: true`.
+- Mesmo recorte de visibilidade de `/timeline`. Dia sem nada no recorte → `entries: []` (200),
+  não 404: "nada neste dia" não revela nada que `/timeline/days` já não diga.
+- Somente leitura: nenhuma ação sobre a mensagem (responder, reagir, apagar) passa por aqui.
+
+**Erros:** `NOT_FOUND` (404, paciente), `VALIDATION_ERROR` (400 — `day` fora de `YYYY-MM-DD` ou
+data inexistente), `FORBIDDEN` (403, `platform_operator`)
 
 ### GET /patients/:id/export — LGPD (admin apenas)
 Exportação dos dados do titular (SECURITY.md "LGPD"; PAGES.md §3 "seção LGPD — checada também

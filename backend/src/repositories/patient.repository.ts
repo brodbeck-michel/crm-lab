@@ -44,6 +44,8 @@ import type {
   PatientDetail,
   PatientExport,
   PatientListItem,
+  PatientTimelineDay,
+  PatientTimelineDayEntry,
   PatientTimelineEntry,
   PatientTimelineKind,
   ProposalStatus,
@@ -52,6 +54,7 @@ import type {
 import { MESSAGE_TYPES } from '@crm-lab/shared';
 import type { DbClient, DbTx } from '../db/types.js';
 import { eraseEntityValues } from './audit.repository.js';
+import { selectMessagesByIds } from './message.repository.js';
 import { nameSearchRank, nameSearchWhere } from './name-search.js';
 import { toNumber } from './row-mappers.js';
 
@@ -298,6 +301,34 @@ export interface PatientTimelinePage {
   total: number;
 }
 
+/** Timeline por dia (CRMLAB-203, D-341): `timezone` e o IANA do laboratorio. */
+export interface PatientTimelineDaysCriteria extends PatientVisibility {
+  kind?: PatientTimelineKind;
+  page: number;
+  limit: number;
+  order: SortOrder;
+  timezone: string;
+}
+
+export interface PatientTimelineDaysPage {
+  days: PatientTimelineDay[];
+  total: number;
+}
+
+export interface PatientTimelineDayCriteria extends PatientVisibility {
+  kind?: PatientTimelineKind;
+  order: SortOrder;
+  timezone: string;
+  /** `YYYY-MM-DD`, data local do laboratorio (ja validada). */
+  day: string;
+  maxEntries: number;
+}
+
+export interface PatientTimelineDayPage {
+  entries: PatientTimelineDayEntry[];
+  truncated: boolean;
+}
+
 /** Campos aceitos por `PATCH /patients/:id` (ja normalizados pelo service). */
 export interface PatientUpdate {
   /** D-106: nunca `null` — apagar telefone deixaria o paciente sem chave de dedupe. */
@@ -342,6 +373,9 @@ export function isUniqueViolation(err: unknown): boolean {
   // PGlite embrulha o erro do servidor em `cause` em alguns caminhos.
   return isUniqueViolation(candidate.cause);
 }
+
+/** `entry_id` das mensagens: `message:<uuid>` (o CTE da timeline monta assim). */
+const MESSAGE_ENTRY_PREFIX = 'message:';
 
 interface TimelineRow {
   entry_id: string;
@@ -619,6 +653,122 @@ export class PatientRepository {
         entries: paged.rows.map(toTimelineEntry),
         total: toNumber(counted.rows[0]?.total, 0),
       };
+    });
+  }
+
+  /**
+   * Dias com interacao (CRMLAB-203, D-341), paginados por DIA. O dia e a data
+   * LOCAL do laboratorio: `at` e TIMESTAMP guardando UTC (D-021), entao vira
+   * `timestamptz` em UTC e so depois desce para o fuso do laboratorio. O mesmo
+   * CTE da timeline garante o mesmo recorte (D-060/D-273).
+   */
+  async timelineDays(
+    tenantId: string,
+    id: string,
+    criteria: PatientTimelineDaysCriteria,
+  ): Promise<PatientTimelineDaysPage> {
+    const params = new Params();
+    const patientParam = params.add(id);
+    const cte = timelineCte(params, patientParam, criteria);
+    const localDay = `(((e.at AT TIME ZONE 'UTC') AT TIME ZONE ${params.add(criteria.timezone)})::date)`;
+
+    const where: string[] = [];
+    if (criteria.kind !== undefined) where.push(`e.kind = ${params.add(criteria.kind)}`);
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const direction = criteria.order === 'asc' ? 'ASC' : 'DESC';
+
+    const baseParams = params.all();
+    const offset = (criteria.page - 1) * criteria.limit;
+
+    return this.db.withTenant(tenantId, async (tx) => {
+      const counted = await tx.query<{ total: number | string }>(
+        `${cte} SELECT COUNT(DISTINCT ${localDay})::int AS total FROM entries e ${whereSql}`,
+        baseParams,
+      );
+      const paged = await tx.query<{
+        day: string;
+        message_count: number | string;
+        entry_count: number | string;
+      }>(
+        `${cte}
+         SELECT to_char(d.day, 'YYYY-MM-DD') AS day, d.message_count, d.entry_count
+           FROM (
+             SELECT ${localDay} AS day,
+                    COUNT(*) FILTER (WHERE e.kind = 'message')::int AS message_count,
+                    COUNT(*)::int AS entry_count
+               FROM entries e ${whereSql}
+              GROUP BY 1
+           ) d
+          ORDER BY d.day ${direction}
+          LIMIT $${baseParams.length + 1} OFFSET $${baseParams.length + 2}`,
+        [...baseParams, criteria.limit, offset],
+      );
+      return {
+        days: paged.rows.map((row) => ({
+          day: row.day,
+          messageCount: toNumber(row.message_count, 0),
+          entryCount: toNumber(row.entry_count, 0),
+        })),
+        total: toNumber(counted.rows[0]?.total, 0),
+      };
+    });
+  }
+
+  /**
+   * Entradas de UM dia local (CRMLAB-203, D-341). A janela e
+   * `[meia-noite local, meia-noite local seguinte)` convertida para UTC NO
+   * BANCO — horario de verao incluso. As mensagens saem com o `Message`
+   * completo (mesma projecao do Atendimento), na mesma transacao.
+   */
+  async timelineDay(
+    tenantId: string,
+    id: string,
+    criteria: PatientTimelineDayCriteria,
+  ): Promise<PatientTimelineDayPage> {
+    const params = new Params();
+    const patientParam = params.add(id);
+    const cte = timelineCte(params, patientParam, criteria);
+    const tz = params.add(criteria.timezone);
+    const day = params.add(criteria.day);
+
+    const where = [
+      `e.at >= ((${day}::date)::timestamp AT TIME ZONE ${tz}) AT TIME ZONE 'UTC'`,
+      `e.at < ((${day}::date + 1)::timestamp AT TIME ZONE ${tz}) AT TIME ZONE 'UTC'`,
+    ];
+    if (criteria.kind !== undefined) where.push(`e.kind = ${params.add(criteria.kind)}`);
+    const direction = criteria.order === 'desc' ? 'DESC' : 'ASC';
+
+    const baseParams = params.all();
+
+    return this.db.withTenant(tenantId, async (tx) => {
+      const found = await tx.query<TimelineRow>(
+        `${cte}
+         SELECT e.entry_id, e.kind, ${isoUtc('e.at')} AS at, e.conversation_id, e.channel,
+                e.sender_type, e.sender_name, e.message_type, e.preview, e.proposal_id,
+                e.status, e.discount_percent, e.total_price, e.created_by_name,
+                e.from_status, e.to_status, e.changed_by_name
+         FROM entries e WHERE ${where.join(' AND ')}
+         ORDER BY e.at ${direction}, e.entry_id ${direction}
+         LIMIT $${baseParams.length + 1}`,
+        [...baseParams, criteria.maxEntries + 1],
+      );
+      const rows = found.rows.slice(0, criteria.maxEntries);
+      const messageIds = rows
+        .filter((row) => row.kind === 'message')
+        .map((row) => row.entry_id.slice(MESSAGE_ENTRY_PREFIX.length));
+      const messages = new Map(
+        (await selectMessagesByIds(tx, messageIds)).map((message) => [message.id, message]),
+      );
+
+      const entries = rows.flatMap((row): PatientTimelineDayEntry[] => {
+        const entry = toTimelineEntry(row);
+        if (entry.kind !== 'message') return [entry];
+        const message = messages.get(row.entry_id.slice(MESSAGE_ENTRY_PREFIX.length));
+        // Sumiu entre as duas leituras da MESMA transacao: nao acontece; se
+        // acontecer, omitir e melhor que balao vazio.
+        return message ? [{ id: entry.id, kind: 'message', at: entry.at, message }] : [];
+      });
+      return { entries, truncated: found.rows.length > criteria.maxEntries };
     });
   }
 

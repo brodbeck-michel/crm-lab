@@ -1079,6 +1079,24 @@ export class MessageRepository {
   }
 }
 
+/**
+ * `Message` completo de cada id, na transacao de quem chama (CRMLAB-203, D-341):
+ * a timeline por dia da ficha monta os baloes com a MESMA projecao do
+ * Atendimento. Quem chama ja recortou a visibilidade (o RLS recorta o tenant);
+ * a ordem do retorno e a de `ids`, e id inexistente e omitido.
+ */
+export async function selectMessagesByIds(tx: DbTx, ids: readonly string[]): Promise<Message[]> {
+  if (ids.length === 0) return [];
+  const result = await tx.query<MessageRow>(`SELECT ${COLUMNS} ${FROM} WHERE m.id = ANY($1::uuid[])`, [
+    [...ids],
+  ]);
+  const byId = new Map(result.rows.map((row) => [row.id, toMessage(row)]));
+  return ids.flatMap((id) => {
+    const message = byId.get(id);
+    return message ? [message] : [];
+  });
+}
+
 async function selectOne(tx: DbTx, id: string): Promise<Message | null> {
   const result = await tx.query<MessageRow>(`SELECT ${COLUMNS} ${FROM} WHERE m.id = $1`, [id]);
   const row = result.rows[0];

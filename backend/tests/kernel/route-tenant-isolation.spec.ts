@@ -1004,6 +1004,9 @@ const LAB_ROUTES: readonly LabRoute[] = [
     ownStatus: 200,
   },
   { name: 'GET /patients/:id/timeline', method: 'get', path: (l) => `/api/v1/patients/${l.patient.id}/timeline`, actor: 'admin', addressable: true, ownStatus: 200 },
+  // CRMLAB-203/D-341: timeline por dia — mesmo 404 de paciente alheio.
+  { name: 'GET /patients/:id/timeline/days', method: 'get', path: (l) => `/api/v1/patients/${l.patient.id}/timeline/days`, actor: 'admin', addressable: true, ownStatus: 200 },
+  { name: 'GET /patients/:id/timeline/days/:day', method: 'get', path: (l) => `/api/v1/patients/${l.patient.id}/timeline/days/2026-12-02`, actor: 'admin', addressable: true, ownStatus: 200 },
   // Exportar e anonimizar sao ADMIN (D-062/D-063): o papel e checado no
   // service, o guard de plataforma e da rota.
   { name: 'GET /patients/:id/export', method: 'get', path: (l) => `/api/v1/patients/${l.patient.id}/export`, actor: 'admin', addressable: true, ownStatus: 200 },
@@ -1751,7 +1754,8 @@ describe('inventario de rotas de laboratorio', () => {
     // CRMLAB-192/D-332 soma 3: `POST /doctors/:id/comments` e `PATCH|DELETE /doctors/:id/comments/:commentId`.
     // CRMLAB-193/D-333 soma 2: `GET /visitation-reports/summary` e `GET /visitation-reports/stale-doctors`.
     // CRMLAB-198/D-336 soma 1: `GET /doctors/:id/revenue`.
-    expect(LAB_ROUTES).toHaveLength(148);
+    // CRMLAB-203/D-341 soma 2: `GET /patients/:id/timeline/days` e `GET /patients/:id/timeline/days/:day`.
+    expect(LAB_ROUTES).toHaveLength(150);
 
     const comId = LAB_ROUTES.filter((route) => route.name.includes('/:'))
       .map((route) => route.name)

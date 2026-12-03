@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-02 (CRMLAB-204: requisição com total menor não grava e entra em loop)
+**Última atualização:** 2026-12-03 (CRMLAB-203: histórico de interações da ficha agrupado por dia)
 
 ---
 
@@ -4553,6 +4553,24 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### 🔄 CRMLAB-203 — Histórico de interações da ficha agrupado por dia (2026-12-03, aguardando validação)
+
+Branch `feature/CRMLAB-203-historico-por-dia` (D-341). Pedido do Michel: o histórico da ficha do
+contato era uma lista corrida de cartões com prévia de 160 caracteres; passa a ser uma lista de dias,
+e clicar no dia abre a conversa daquele dia em balões.
+- **API:** `GET /patients/:id/timeline/days` (dias com contagem, data local do laboratório, paginado
+  por dia) e `GET /patients/:id/timeline/days/:day` (entradas do dia com o `Message` completo, teto de
+  500 com `truncated`). Mesmo recorte da timeline (D-060/D-273). `GET /patients/:id/timeline` segue
+  igual.
+- **Backend:** `PatientRepository.timelineDays|timelineDay` (mesmo CTE da timeline), leitura por ids
+  `selectMessagesByIds` no `message.repository.ts` (mesma projeção do Atendimento); o service lê o fuso
+  de `businessHours.timezone`.
+- **Frontend:** `PatientTimeline.tsx` reescrito: dias que abrem e fecham (o mais recente aberto, vários
+  ao mesmo tempo), `MessageBubble` só leitura e linha de evento para conversa, orçamento e estágio.
+- **Testes:** `patients-timeline-days.spec.ts` (12, inclusive 22h30 de Brasília no dia certo e recorte
+  da atendente); inventário de rotas (`route-tenant-isolation`, 148 → 150) e `platform-routes`;
+  `Profile.spec.tsx` (27) com os cenários de dia aberto/fechado e paginação por dia.
 
 ### 🔄 CRMLAB-202 — Contadores da barra lateral contam conversas, não mensagens (2026-11-30, aguardando validação)
 

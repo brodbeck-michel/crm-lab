@@ -4554,7 +4554,7 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
 
-### 🔄 CRMLAB-203 — Histórico de interações da ficha agrupado por dia (2026-12-03, aguardando validação)
+### 🔄 CRMLAB-203 — Histórico de interações da ficha agrupado por dia (2026-12-03, validado em hml; PR #177 aguardando o CRMLAB-208)
 
 Branch `feature/CRMLAB-203-historico-por-dia` (D-341). Pedido do Michel: o histórico da ficha do
 contato era uma lista corrida de cartões com prévia de 160 caracteres; passa a ser uma lista de dias,
@@ -4571,6 +4571,12 @@ e clicar no dia abre a conversa daquele dia em balões.
 - **Testes:** `patients-timeline-days.spec.ts` (12, inclusive 22h30 de Brasília no dia certo e recorte
   da atendente); inventário de rotas (`route-tenant-isolation`, 148 → 150) e `platform-routes`;
   `Profile.spec.tsx` (27) com os cenários de dia aberto/fechado e paginação por dia.
+- **03/12:** validado pelo Michel em hml (`hml-e385d68`); e2e do fluxo 8 reescrito para o histórico
+  por dia (o CI da primeira rodada falhou no teste antigo de paginação). PR #177 aberto.
+- **Falta:** o Michel decidiu ir para produção **junto com o CRMLAB-208** (histórico compacto na
+  aba Contexto do Atendimento, que usa estes endpoints). Ordem: validar o 208 em hml → merge do
+  #177 (com ok) → rebase do 208 sobre a `main` → merge do 208 → PR de release → tag → deploy prod →
+  finalizar os dois cards.
 
 ### 🔄 CRMLAB-202 — Contadores da barra lateral contam conversas, não mensagens (2026-11-30, aguardando validação)
 

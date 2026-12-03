@@ -1376,6 +1376,10 @@ consumidor):**
 - **`getFilters`** lista só atendentes/convênios que aparecem em algum `lis_budgets` do tenant
   (`DISTINCT` sobre a FK, não o cadastro inteiro de `/attendants`/`/insurances`) — evita a tela
   oferecer um filtro que sempre devolve lista vazia.
+- **Papéis (D-343):** `listPending`, `getPendingSummary` e `getFilters` aceitam
+  attendant/manager/admin, com a carteira inteira do tenant (sem recorte por `ctx.userId`, ao
+  contrário de Vendas/D-112). `list`, `getSummary` e `getByDoctor` seguem manager/admin. A checagem
+  fica no service também, não só na rota.
 - Cache 5 min por `(tenantId, relatório, período, filtros)`, prefixo `lis:<tenantId>:` —
   invalidado por `LisImportService.import`/`purge` (§19).
 

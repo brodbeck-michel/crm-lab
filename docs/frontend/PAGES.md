@@ -24,7 +24,7 @@ Especificação das telas: rota, layout, componentes, dados consumidos e permiss
 /decisions                    → Decisões (aprovações)    (gestor+)
 /results                      → Resultados (LIS)          (gestor+)
 /reconciliation               → Conferência (LIS)         (gestor+)
-/active-search                → Busca Ativa (LIS)         (gestor+)
+/active-search                → Busca Ativa (LIS)         (atendente · gestor · admin — CRMLAB-207)
 /sales                        → Vendas                    (atendente vê só as próprias)
 /visitation/agenda            → Agenda (Visitação Médica)  (todos os papéis de tenant — CRMLAB-87)
 /visitation/doctors           → Médicos (Visitação Médica) (todos os papéis de tenant — CRMLAB-86)
@@ -84,6 +84,7 @@ na mesma linha da busca — as abas de Cadastros, acima, são a navegação prin
 | `/contacts` | attendant · representative · manager · admin | sim | solto |
 | `/contacts/:id` | attendant · representative · manager · admin | não | — |
 | `/scans` (rótulo "Digitalizações", CRMLAB-184, §24a) | attendant · representative · manager · admin | sim (logo abaixo de Contatos) | solto |
+| `/active-search` (rótulo "Busca Ativa", CRMLAB-207, D-343) | attendant · manager · admin | sim (logo abaixo de Digitalizações) | solto |
 | `/budget/new` | attendant · representative · manager · admin | não | — |
 | `/proposals` | attendant · representative · manager · admin | sim | solto |
 | `/catalog` (aba "Exames" de Cadastros) | attendant · representative · manager · admin | não (aba) | — |
@@ -93,7 +94,6 @@ na mesma linha da busca — as abas de Cadastros, acima, são a navegação prin
 | `/decisions` | manager · admin | não (CRMLAB-143) | — |
 | `/results` | manager · admin | sim | Gestão |
 | `/reconciliation` | manager · admin | não (CRMLAB-143) | — |
-| `/active-search` | manager · admin | sim | Gestão |
 | `/sales` | attendant · representative · manager · admin | sim | solto |
 | `/visitation/agenda` (rótulo "Agenda", CRMLAB-87) | representative · manager · admin (D-329) | sim | Visitação Médica |
 | `/visitation/doctors` (rótulo "Médicos", CRMLAB-86) | representative · manager · admin (D-329) | sim | Visitação Médica |
@@ -1599,10 +1599,15 @@ quem a home (§14) não responde. Fonte: `GET /lis-budgets` (§10.2).
 - Vazio (filtro sem resultado): "Nenhum orçamento neste filtro" — distinto de "nenhuma
   importação ainda" (§14), que é vazio por ausência total de dado.
 
-### 16. Busca Ativa (`/active-search`) — gestor+
+### 16. Busca Ativa (`/active-search`) — atendente · gestor · admin (CRMLAB-207, D-343)
 
 Fila de cobrança: orçamentos com requisição emitida mas **sem pagamento recebido**. Fonte:
 `GET /lis-budgets/pending` + `GET /lis-budgets/pending/summary` (§10.2).
+
+- **Quem vê (D-343):** atendente, gestor e admin, **a mesma tela para os três** — carteira inteira
+  do laboratório, valores em R$, filtro de atendente e Exportar PDF. O representante não vê.
+  No trilho é item **solto, logo abaixo de "Digitalizações"** (saiu do grupo Gestão, também para
+  o gestor: uma entrada só).
 
 - **Sem cartões de topo** (D-334). Os cartões de contagem por faixa saíram: com o backlog antigo
   a faixa `30+` concentrava quase tudo e eles não respondiam a nenhuma pergunta da gestão.
@@ -1631,7 +1636,9 @@ distribuição por faixa etária com o percentual de cada uma, e a fila de traba
 Dois cuidados que valem mais que o layout:
 
 - **O PDF cobre a fila inteira, não a página atual.** A tela pagina de 20 em 20; exportar sem
-  refazer o fetch mandaria 20 de 148 linhas para quem for cobrar.
+  refazer o fetch mandaria 20 de 148 linhas para quem for cobrar. O fetch vai **de 100 em 100**
+  (`fetchAllPendingLisBudgets`, teto `limit` da API, §10.2) até `pagination.totalPages`: até o
+  CRMLAB-209 pedia `limit: 1000` numa chamada só, a API recusava e o botão nunca funcionou.
 - **Os filtros ligados vão impressos** no topo, o período sempre (D-334). Uma lista filtrada por
   atendente que não diz isso vira, na mão de quem recebe, "a carteira inteira".
 
@@ -1972,7 +1979,7 @@ Item **"Carteiras"** (ícone `Briefcase`) do grupo "Visitação Médica", depois
 ### 22d. Relatório de Visitação (`/reports/visitation`) — representante (os dele) · gestor · admin (CRMLAB-193, D-333)
 
 Item **"Relatório de Visitação"** (ícone `FileBarChart2`, o mesmo de Resultados — `NavIcon`
-`visit-report`) no grupo **Gestão**, depois de "Busca Ativa"; `requiredRoles: VISITATION` (a
+`visit-report`) no grupo **Gestão**, depois de "Resultados" (a Busca Ativa saiu do grupo, D-343); `requiredRoles: VISITATION` (a
 atendente não vê, e a rota redireciona). Fonte: `GET /visitation-reports/summary` e
 `GET /visitation-reports/stale-doctors` (API_CONTRACTS.md §14b); finalidades de `GET
 /settings/visit-purposes`, representantes de `useVisitationResponsibles`. Fórmulas: BUSINESS_RULES

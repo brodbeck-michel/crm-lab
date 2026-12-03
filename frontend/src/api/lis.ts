@@ -12,6 +12,7 @@ import type {
   ListLisImportsResponse,
   ListPendingLisBudgetsQuery,
   ListPendingLisBudgetsResponse,
+  PendingLisBudget,
   PendingLisBudgetsSummary,
   PendingLisBudgetsSummaryQuery,
   PurgeLisBudgetsRequest,
@@ -56,6 +57,24 @@ export const lisBudgetsApi = {
   byDoctor: (query: LisDoctorRevenueQuery = {}) =>
     http.get<LisDoctorRevenueResponse>('/lis-budgets/by-doctor', query as QueryParams),
 };
+
+/** Teto de `limit` por página em `/lis-budgets/*` (`MAX_LIMIT` do backend, API_CONTRACTS §10.2). */
+export const LIS_BUDGETS_MAX_LIMIT = 100;
+
+/**
+ * Fila inteira da Busca Ativa, de 100 em 100 (CRMLAB-209). O PDF cobre a fila toda, não a página
+ * da tela; pedir tudo numa chamada só (`limit: 1000`) a API recusa com `VALIDATION_ERROR`.
+ */
+export async function fetchAllPendingLisBudgets(
+  query: Omit<ListPendingLisBudgetsQuery, 'page' | 'limit'> = {},
+): Promise<PendingLisBudget[]> {
+  const budgets: PendingLisBudget[] = [];
+  for (let page = 1; ; page += 1) {
+    const res = await lisBudgetsApi.pending({ ...query, page, limit: LIS_BUDGETS_MAX_LIMIT });
+    budgets.push(...res.budgets);
+    if (page >= res.pagination.totalPages || res.budgets.length === 0) return budgets;
+  }
+}
 
 /* ── React Query Hooks ──────────────────────────────────────────────────── */
 

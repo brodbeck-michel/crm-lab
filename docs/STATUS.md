@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-03 (CRMLAB-208: histórico compacto por dia na aba Contexto do Atendimento)
+**Última atualização:** 2026-12-03 (CRMLAB-207/209: Busca Ativa para a atendente e PDF; CRMLAB-208: histórico compacto na aba Contexto)
 
 ---
 
@@ -4542,6 +4542,19 @@ Branch `feature/CRMLAB-200-requisicoes-bitlab`. Decisão D-338. Escopo fechado c
   então o cliente pede 20 por página (≈17 s cada) com tempo limite de 60 s (adendo D-338).
 - **Falta (prod):** deploy → carga inicial (horas) → conferir total →
   `POST /doctors/abc/recalculate`; avisar o laboratório de que os números por médico mudam.
+
+### 🔄 CRMLAB-207 — Busca Ativa liberada para a atendente (2026-12-03, aguardando validação)
+
+Branch `feature/CRMLAB-207-busca-ativa-atendente` (D-343). Pedido do Michel: a atendente trabalha a
+fila de cobrança sem depender da gestão.
+- **API:** `GET /lis-budgets/pending`, `/pending/summary` e `/filters` aceitam attendant/manager/admin
+  (rota a rota, e o service também checa). Conferência, Resultados e por médico seguem manager/admin.
+  Carteira inteira do tenant, sem recorte pelo usuário logado. Representante → 403.
+- **Menu:** "Busca Ativa" saiu do grupo Gestão e virou item solto logo abaixo de "Digitalizações",
+  para atendente, gestor e admin. Mesma tela, valores e Exportar PDF.
+- Testes: `lis-analytics.spec.ts` (+3, papéis) e `route-config.spec.ts` ajustado.
+- **CRMLAB-209 (mesma branch):** Exportar PDF nunca funcionou — pedia `limit: 1000` e a API aceita 100.
+  Agora busca de 100 em 100 (`fetchAllPendingLisBudgets`); teste `api/lis.spec.ts`.
 
 ### 🔄 CRMLAB-204 — Requisição com total menor não gravava e a sync entrava em loop (2026-12-02, em desenvolvimento)
 

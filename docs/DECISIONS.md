@@ -8123,3 +8123,22 @@ buscar o conteúdo só ao abrir mantém a ficha leve.
 `message.repository.ts` (leitura por ids), `patient.service.ts`, `patient.routes.ts`; frontend
 `PatientTimeline.tsx`, `api/patients.ts`, `api/query-keys.ts`. API_CONTRACTS §2c, PAGES (ficha do
 contato).
+
+### D-343: Busca Ativa liberada para a atendente, com a carteira inteira (CRMLAB-207)
+**Contexto:** a Busca Ativa (`/active-search`, PAGES §16) era só manager/admin, no grupo Gestão do
+trilho, e o router `/lis-budgets` inteiro exigia `requireRoles('manager','admin')`. A equipe de
+atendimento é quem liga para o paciente que tem requisição e não pagou, e dependia da gestão para
+ver a fila.
+**Decisão:** (dono do produto, 03/12/2026)
+1. A **atendente** acessa a Busca Ativa com a **carteira inteira** do laboratório (sem recorte pelo
+   usuário logado; o filtro de atendente continua opcional), os mesmos valores em R$ e o mesmo
+   **Exportar PDF** da gestão.
+2. A API libera para attendant/manager/admin só o que a tela usa: `GET /lis-budgets/pending`,
+   `/pending/summary` e `/filters`. A permissão sai do `router.use` e vai para cada rota;
+   Conferência, Resultados e por médico seguem manager/admin. O representante fica de fora
+   (o card é para a atendente; ele não trabalha cobrança).
+3. No trilho, "Busca Ativa" vira item **solto logo abaixo de "Digitalizações"** e sai do grupo
+   Gestão para todos os perfis (uma entrada só).
+**Motivo:** quem cobra é a atendente; a fila é operacional, não indicador de gestão.
+**Impacto:** backend `lis-analytics.routes.ts` e `lis-analytics.service.ts`; frontend
+`route-config.ts`. PAGES §16 e tabela de rotas, API_CONTRACTS §10.2.

@@ -5,7 +5,7 @@
  * Dinheiro e numero decimal; data e ISO 8601 UTC (string).
  */
 import type { IsoDate, IsoDateTime, PaginationMeta, PaginationQuery } from './api.types.js';
-import type { ConversationChannel, MessageType, SenderType } from './conversation.types.js';
+import type { ConversationChannel, Message, MessageType, SenderType } from './conversation.types.js';
 import type { ProposalStatus } from './proposal.types.js';
 
 /** Cadastro do paciente. Todos os campos de identificacao sao anulaveis: o paciente
@@ -170,6 +170,64 @@ export interface ListPatientTimelineQuery extends PaginationQuery {
 export interface ListPatientTimelineResponse {
   entries: PatientTimelineEntry[];
   pagination: PaginationMeta;
+}
+
+/* ------------------------------------------------------------------ *
+ * Timeline por dia (CRMLAB-203, D-341)
+ *   GET /patients/:id/timeline/days
+ *   GET /patients/:id/timeline/days/:day
+ * ------------------------------------------------------------------ */
+
+/** Teto de entradas devolvidas para UM dia; passou disso, `truncated: true`. */
+export const PATIENT_TIMELINE_DAY_MAX_ENTRIES = 500;
+
+export interface PatientTimelineDay {
+  /** Data LOCAL do laboratorio (`businessHours.timezone`), `YYYY-MM-DD`. */
+  day: IsoDate;
+  /** Entradas `kind: 'message'` do dia, no recorte do solicitante. */
+  messageCount: number;
+  /** Todas as entradas do dia (respeita `kind`), no recorte do solicitante. */
+  entryCount: number;
+}
+
+export interface ListPatientTimelineDaysQuery extends PaginationQuery {
+  /** Filtra os tipos contados. Ausente = todos. */
+  kind?: PatientTimelineKind;
+  /** Default 'desc' (dia mais recente primeiro). */
+  order?: 'asc' | 'desc';
+}
+
+export interface ListPatientTimelineDaysResponse {
+  days: PatientTimelineDay[];
+  /** Fuso IANA usado para agrupar (o do laboratorio). */
+  timezone: string;
+  /** `total` = quantidade de DIAS. */
+  pagination: PaginationMeta;
+}
+
+/** Mensagem dentro do dia: o `Message` completo (texto inteiro, midia, citacao...). */
+export interface PatientTimelineDayMessage extends PatientTimelineBase {
+  kind: 'message';
+  message: Message;
+}
+
+export type PatientTimelineDayEntry =
+  | PatientTimelineConversationStarted
+  | PatientTimelineDayMessage
+  | PatientTimelineProposalCreated
+  | PatientTimelineProposalStageChanged;
+
+export interface GetPatientTimelineDayQuery {
+  kind?: PatientTimelineKind;
+  /** Default 'asc' (como se le uma conversa). */
+  order?: 'asc' | 'desc';
+}
+
+export interface GetPatientTimelineDayResponse {
+  day: IsoDate;
+  entries: PatientTimelineDayEntry[];
+  /** `true` quando o dia passou de `PATIENT_TIMELINE_DAY_MAX_ENTRIES`. */
+  truncated: boolean;
 }
 
 /* ------------------------------------------------------------------ *

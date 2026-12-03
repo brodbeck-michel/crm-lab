@@ -180,6 +180,8 @@ describe('o operador NAO acessa dado de laboratorio', () => {
       app.agent.get(`/api/v1/patients/${patientId}`).set(headers),
       app.agent.patch(`/api/v1/patients/${patientId}`).set(headers).send({ notes: 'sonda' }),
       app.agent.get(`/api/v1/patients/${patientId}/timeline`).set(headers),
+      app.agent.get(`/api/v1/patients/${patientId}/timeline/days`).set(headers),
+      app.agent.get(`/api/v1/patients/${patientId}/timeline/days/2026-12-02`).set(headers),
       app.agent.get(`/api/v1/patients/${patientId}/export`).set(headers),
       app.agent
         .post(`/api/v1/patients/${patientId}/anonymize`)

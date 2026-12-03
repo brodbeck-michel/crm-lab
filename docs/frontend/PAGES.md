@@ -446,16 +446,28 @@ ciclo de atualização e sua paginação:
 |-------|---------|------------|
 | Cadastro completo (editável) | `GET /patients/:id` → `PATCH /patients/:id` | `PatientDetail` cru; `null` apaga campo, ausente preserva; `phone` é editável (D-106) mas nunca apagável — número já usado por outro paciente vira `409 CONFLICT` |
 | Contadores (conversas, propostas, última interação) | vêm no mesmo `GET /patients/:id` | derivados, e no **recorte do usuário** — dois usuários podem ver números diferentes |
-| Histórico de interações (timeline) | `GET /patients/:id/timeline?page&limit&kind&order` | união de mensagens, aberturas de conversa, criação de proposta e mudança de estágio; `desc` por padrão |
+| Histórico de interações (por dia, D-341) | `GET /patients/:id/timeline/days?page&limit&kind&order` + `GET /patients/:id/timeline/days/:day?kind` | lista de dias com contagem (dia local do laboratório); o conteúdo do dia só é buscado quando ele é aberto |
 | Propostas do paciente | `GET /proposals?patientId=<id>` | não há endpoint próprio: reusa a listagem, a visibilidade (D-042) e o `ProposalCard`/modal de §6 |
 | Status do cadastro (inativar/reativar) | `POST /patients/:id/inactivate` e `.../reactivate` | **qualquer papel** que enxergue o paciente (D-133, CRMLAB-11) — ao contrário da seção LGPD abaixo |
 | Seção LGPD | `GET /patients/:id/export` e `POST /patients/:id/anonymize` | **admin apenas** — esconder para os demais é UX; o servidor recusa (403) de qualquer forma |
 
-**Timeline:** cada entrada é uma união discriminada por `kind`
-(`conversation_started | message | proposal_created | proposal_stage_changed`) — o componente
-faz switch em `kind`, nunca em heurística de campo presente. `entry.id` é
-`"<kind>:<uuid>"` e serve **só** de `key` de lista. `preview` da mensagem já chega truncado em
-160 caracteres pelo backend: a tela não re-trunca nem promete texto completo.
+**Histórico de interações — agrupado por dia (CRMLAB-203, D-341):**
+- A seção é uma lista de **dias** (`Ter, 02/12/2026 · 14 mensagens`), paginada por dia (30 por
+  página). Os filtros de tipo e de ordem continuam no topo: o tipo vale para a lista e para o
+  conteúdo dos dias; a ordem vale para a lista de dias — dentro do dia é sempre a ordem da
+  conversa (mais antiga em cima).
+- Cada dia é um botão de abrir/fechar (`aria-expanded`). **Ao carregar, o primeiro dia da lista
+  (o mais recente, na ordem padrão) vem aberto**; os outros, fechados. Vários dias podem ficar
+  abertos ao mesmo tempo. O conteúdo do dia só é buscado quando ele abre.
+- Dentro do dia, a conversa aparece em **balões**, como no Atendimento: paciente à esquerda,
+  atendente à direita, com texto completo e mídia (`MessageBubble`, **somente leitura**: sem
+  responder, reagir, apagar, editar nem tentar de novo). Mensagem de sistema, abertura de
+  conversa, orçamento criado e mudança de estágio viram **linha de evento** centralizada, na
+  hora em que aconteceram. "Orçamento criado" abre o modal da proposta.
+- `truncated: true` mostra o aviso "Mostrando as primeiras 500 interações deste dia".
+- Cada entrada continua sendo união discriminada por `kind` (`conversation_started | message |
+  proposal_created | proposal_stage_changed`) — o componente faz switch em `kind`, nunca em
+  heurística de campo presente. `entry.id` (`"<kind>:<uuid>"`) serve **só** de `key`.
 
 **Seção LGPD:**
 - **Exportar dados** baixa um JSON (`Content-Disposition: attachment`) com cadastro, conversas,

@@ -11,6 +11,8 @@ import type {
   ListInsurancesQuery,
   ListLisBudgetsQuery,
   ListLisImportsQuery,
+  GetPatientTimelineDayQuery,
+  ListPatientTimelineDaysQuery,
   ListPatientTimelineQuery,
   ListPatientsQuery,
   ListPendingLisBudgetsQuery,
@@ -74,6 +76,12 @@ export const queryKeys = {
   /** ['patient', id, 'timeline', filters] — paginada, filtro por `kind`/`order` */
   patientTimeline: (id: string, filters?: ListPatientTimelineQuery) =>
     ['patient', id, 'timeline', filters ?? {}] as const,
+  /** ['patient', id, 'timeline-days', filters] — dias com interação (CRMLAB-203, D-341) */
+  patientTimelineDays: (id: string, filters?: ListPatientTimelineDaysQuery) =>
+    ['patient', id, 'timeline-days', filters ?? {}] as const,
+  /** ['patient', id, 'timeline-day', day, filters] — conteúdo de um dia (D-341) */
+  patientTimelineDay: (id: string, day: string, filters?: GetPatientTimelineDayQuery) =>
+    ['patient', id, 'timeline-day', day, filters ?? {}] as const,
 
   /** ['proposals', filters] */
   proposals: (filters?: ListProposalsQuery) => ['proposals', filters ?? {}] as const,

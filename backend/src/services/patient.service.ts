@@ -40,7 +40,11 @@ import type {
   AnonymizePatientRequest,
   AnonymizePatientResponse,
   CreatePatientRequest,
+  GetPatientTimelineDayQuery,
+  GetPatientTimelineDayResponse,
   InactivatePatientRequest,
+  ListPatientTimelineDaysQuery,
+  ListPatientTimelineDaysResponse,
   ListPatientTimelineQuery,
   ListPatientTimelineResponse,
   ListPatientsQuery,
@@ -51,7 +55,7 @@ import type {
   ReactivatePatientRequest,
   UpdatePatientRequest,
 } from '@crm-lab/shared';
-import { normalizeBrazilianPhone } from '@crm-lab/shared';
+import { PATIENT_TIMELINE_DAY_MAX_ENTRIES, normalizeBrazilianPhone } from '@crm-lab/shared';
 import type { TenantContext } from '../http/context.js';
 import { BusinessError, notFound } from '../http/errors.js';
 import {
@@ -73,6 +77,9 @@ export const DEFAULT_LIMIT = 20;
 export const MAX_LIMIT = 100;
 export const DEFAULT_TIMELINE_LIMIT = 50;
 export const MAX_TIMELINE_LIMIT = 100;
+/** Timeline por dia (D-341): `limit` conta DIAS. */
+export const DEFAULT_TIMELINE_DAYS_LIMIT = 30;
+export const MAX_TIMELINE_DAYS_LIMIT = 100;
 
 /**
  * Teto de `page`. Sem ele, `?page=9007199254740991&limit=100` faz o `COUNT(*)`
@@ -126,15 +133,19 @@ function paginationOf(page: number, limit: number, total: number): PaginationMet
 export interface PatientServiceDeps {
   patients: PatientRepository;
   audit: AuditService;
+  /** Fuso IANA do laboratorio (`businessHours.timezone`) — agrupa a timeline por dia (D-341). */
+  timezoneOf: (tenantId: string) => Promise<string>;
 }
 
 export class PatientService {
   private readonly repository: PatientRepository;
   private readonly audit: AuditService;
+  private readonly timezoneOf: (tenantId: string) => Promise<string>;
 
   constructor(deps: PatientServiceDeps) {
     this.repository = deps.patients;
     this.audit = deps.audit;
+    this.timezoneOf = deps.timezoneOf;
   }
 
   async list(ctx: TenantContext, filters: ListPatientsQuery = {}): Promise<ListPatientsResponse> {
@@ -320,6 +331,53 @@ export class PatientService {
       entries: page.entries,
       pagination: paginationOf(criteria.page, criteria.limit, page.total),
     };
+  }
+
+  /**
+   * Dias com interacao (CRMLAB-203, D-341). Mesmo 404 e mesmo recorte de
+   * `timeline`; o dia e o do fuso do laboratorio.
+   */
+  async timelineDays(
+    ctx: TenantContext,
+    id: string,
+    query: ListPatientTimelineDaysQuery = {},
+  ): Promise<ListPatientTimelineDaysResponse> {
+    await this.getById(ctx, id);
+    const timezone = await this.timezoneOf(ctx.tenantId);
+    const page = clampInt(query.page, DEFAULT_PAGE, 1, MAX_PAGE);
+    const limit = clampInt(query.limit, DEFAULT_TIMELINE_DAYS_LIMIT, 1, MAX_TIMELINE_DAYS_LIMIT);
+    const result = await this.repository.timelineDays(ctx.tenantId, id, {
+      ...readVisibilityOf(ctx),
+      ...(query.kind !== undefined ? { kind: query.kind } : {}),
+      page,
+      limit,
+      order: query.order === 'asc' ? 'asc' : DEFAULT_ORDER,
+      timezone,
+    });
+    return { days: result.days, timezone, pagination: paginationOf(page, limit, result.total) };
+  }
+
+  /**
+   * Entradas de um dia local (CRMLAB-203, D-341), com o `Message` completo.
+   * `day` chega validado (`YYYY-MM-DD` e data real) pela rota.
+   */
+  async timelineDay(
+    ctx: TenantContext,
+    id: string,
+    day: string,
+    query: GetPatientTimelineDayQuery = {},
+  ): Promise<GetPatientTimelineDayResponse> {
+    await this.getById(ctx, id);
+    const timezone = await this.timezoneOf(ctx.tenantId);
+    const result = await this.repository.timelineDay(ctx.tenantId, id, {
+      ...readVisibilityOf(ctx),
+      ...(query.kind !== undefined ? { kind: query.kind } : {}),
+      order: query.order === 'desc' ? 'desc' : 'asc',
+      timezone,
+      day,
+      maxEntries: PATIENT_TIMELINE_DAY_MAX_ENTRIES,
+    });
+    return { day, entries: result.entries, truncated: result.truncated };
   }
 
   /**

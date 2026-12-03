@@ -4,8 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
-  ListPatientTimelineResponse,
+  GetPatientTimelineDayResponse,
+  ListPatientTimelineDaysResponse,
   ListProposalsResponse,
+  Message,
   PatientDetail,
   PatientExport,
   UserRole,
@@ -32,6 +34,8 @@ vi.mock('@/api/patients', () => ({
     get: vi.fn(),
     update: vi.fn(),
     timeline: vi.fn(),
+    timelineDays: vi.fn(),
+    timelineDay: vi.fn(),
     export: vi.fn(),
     anonymize: vi.fn(),
     inactivate: vi.fn(),
@@ -46,7 +50,8 @@ vi.mock('@/api/proposals', async () => {
 
 const getMock = vi.mocked(patientsApi.get);
 const updateMock = vi.mocked(patientsApi.update);
-const timelineMock = vi.mocked(patientsApi.timeline);
+const timelineDaysMock = vi.mocked(patientsApi.timelineDays);
+const timelineDayMock = vi.mocked(patientsApi.timelineDay);
 const exportMock = vi.mocked(patientsApi.export);
 const anonymizeMock = vi.mocked(patientsApi.anonymize);
 const inactivateMock = vi.mocked(patientsApi.inactivate);
@@ -76,63 +81,116 @@ const patient: PatientDetail = {
   updatedAt: '2026-08-20T09:15:00.000Z',
 };
 
-/** As QUATRO espécies da união discriminada, numa página só. */
-const timelinePage1: ListPatientTimelineResponse = {
-  entries: [
-    {
-      id: 'proposal_stage_changed:8c2e1f77-0b13-4a3d-9d54-1f0e6b7a2c19',
-      kind: 'proposal_stage_changed',
-      at: '2026-08-23T15:00:00.000Z',
-      proposalId: '6d9a4c2b-71e5-4f18-8b0a-3c5d2e9f1a44',
-      from: 'orcamento_enviado',
-      to: 'follow_up',
-      changedByName: 'Maria Souza',
-    },
-    {
-      id: 'proposal_created:6d9a4c2b-71e5-4f18-8b0a-3c5d2e9f1a44',
-      kind: 'proposal_created',
-      at: '2026-08-23T14:40:00.000Z',
-      proposalId: '6d9a4c2b-71e5-4f18-8b0a-3c5d2e9f1a44',
-      status: 'orcamento_enviado',
-      discountPercent: 10,
-      totalPrice: 179.8,
-      createdByName: 'Maria Souza',
-    },
-    {
-      id: 'message:b1d4e7a9-5c62-4e30-9f81-2a7c8b3d6e05',
-      kind: 'message',
-      at: '2026-08-23T14:25:00.000Z',
-      conversationId: 'a7f3c2d1-4e58-49b6-8c02-7d1e5f9a3b64',
-      senderType: 'patient',
-      senderName: 'João Santos',
-      messageType: 'text',
-      preview: 'Olá, quanto custa um hemograma?',
-    },
-    {
-      id: 'conversation_started:a7f3c2d1-4e58-49b6-8c02-7d1e5f9a3b64',
-      kind: 'conversation_started',
-      at: '2026-08-20T10:00:00.000Z',
-      conversationId: 'a7f3c2d1-4e58-49b6-8c02-7d1e5f9a3b64',
-      channel: 'whatsapp',
-    },
+const CONVERSATION_ID = 'a7f3c2d1-4e58-49b6-8c02-7d1e5f9a3b64';
+
+function textMessage(
+  id: string,
+  senderType: Message['senderType'],
+  senderName: string,
+  content: string,
+  createdAt: string,
+): Message {
+  return {
+    id,
+    conversationId: CONVERSATION_ID,
+    senderType,
+    senderId: senderType === 'agent' ? 'user-2' : null,
+    senderName,
+    content,
+    messageType: 'text',
+    attachmentUrl: null,
+    status: 'read',
+    readAt: null,
+    createdAt,
+  };
+}
+
+/** Dias (CRMLAB-203, D-341): página 1 com dois dias, página 2 com um. */
+const daysPage1: ListPatientTimelineDaysResponse = {
+  days: [
+    { day: '2026-08-23', messageCount: 1, entryCount: 3 },
+    { day: '2026-08-20', messageCount: 0, entryCount: 1 },
   ],
-  pagination: { page: 1, limit: 20, total: 24, totalPages: 2 },
+  timezone: 'America/Sao_Paulo',
+  pagination: { page: 1, limit: 30, total: 31, totalPages: 2 },
 };
 
-const timelinePage2: ListPatientTimelineResponse = {
-  entries: [
-    {
-      id: 'message:0d0a4c2b-71e5-4f18-8b0a-3c5d2e9f1a99',
-      kind: 'message',
-      at: '2026-08-19T09:00:00.000Z',
-      conversationId: 'a7f3c2d1-4e58-49b6-8c02-7d1e5f9a3b64',
-      senderType: 'agent',
-      senderName: 'Maria Souza',
-      messageType: 'text',
-      preview: 'Bom dia! Como posso ajudar?',
-    },
-  ],
-  pagination: { page: 2, limit: 20, total: 24, totalPages: 2 },
+const daysPage2: ListPatientTimelineDaysResponse = {
+  days: [{ day: '2026-08-19', messageCount: 1, entryCount: 1 }],
+  timezone: 'America/Sao_Paulo',
+  pagination: { page: 2, limit: 30, total: 31, totalPages: 2 },
+};
+
+/** As quatro espécies da união, espalhadas pelos dias. */
+const dayContents: Record<string, GetPatientTimelineDayResponse> = {
+  '2026-08-23': {
+    day: '2026-08-23',
+    truncated: false,
+    entries: [
+      {
+        id: 'message:b1d4e7a9-5c62-4e30-9f81-2a7c8b3d6e05',
+        kind: 'message',
+        at: '2026-08-23T14:25:00.000Z',
+        message: textMessage(
+          'b1d4e7a9-5c62-4e30-9f81-2a7c8b3d6e05',
+          'patient',
+          'João Santos',
+          'Olá, quanto custa um hemograma?',
+          '2026-08-23T14:25:00.000Z',
+        ),
+      },
+      {
+        id: 'proposal_created:6d9a4c2b-71e5-4f18-8b0a-3c5d2e9f1a44',
+        kind: 'proposal_created',
+        at: '2026-08-23T14:40:00.000Z',
+        proposalId: '6d9a4c2b-71e5-4f18-8b0a-3c5d2e9f1a44',
+        status: 'orcamento_enviado',
+        discountPercent: 10,
+        totalPrice: 179.8,
+        createdByName: 'Maria Souza',
+      },
+      {
+        id: 'proposal_stage_changed:8c2e1f77-0b13-4a3d-9d54-1f0e6b7a2c19',
+        kind: 'proposal_stage_changed',
+        at: '2026-08-23T15:00:00.000Z',
+        proposalId: '6d9a4c2b-71e5-4f18-8b0a-3c5d2e9f1a44',
+        from: 'orcamento_enviado',
+        to: 'follow_up',
+        changedByName: 'Maria Souza',
+      },
+    ],
+  },
+  '2026-08-20': {
+    day: '2026-08-20',
+    truncated: false,
+    entries: [
+      {
+        id: `conversation_started:${CONVERSATION_ID}`,
+        kind: 'conversation_started',
+        at: '2026-08-20T10:00:00.000Z',
+        conversationId: CONVERSATION_ID,
+        channel: 'whatsapp',
+      },
+    ],
+  },
+  '2026-08-19': {
+    day: '2026-08-19',
+    truncated: false,
+    entries: [
+      {
+        id: 'message:0d0a4c2b-71e5-4f18-8b0a-3c5d2e9f1a99',
+        kind: 'message',
+        at: '2026-08-19T12:00:00.000Z',
+        message: textMessage(
+          '0d0a4c2b-71e5-4f18-8b0a-3c5d2e9f1a99',
+          'agent',
+          'Maria Souza',
+          'Bom dia! Como posso ajudar?',
+          '2026-08-19T12:00:00.000Z',
+        ),
+      },
+    ],
+  },
 };
 
 const proposalsResponse: ListProposalsResponse = {
@@ -214,7 +272,13 @@ describe('Ficha do Paciente', () => {
     vi.clearAllMocks();
     signIn('manager');
     getMock.mockResolvedValue(patient);
-    timelineMock.mockResolvedValue(timelinePage1);
+    timelineDaysMock.mockImplementation((_id, query) =>
+      Promise.resolve(query?.page === 2 ? daysPage2 : daysPage1),
+    );
+    timelineDayMock.mockImplementation((_id, day) => {
+      const content = dayContents[day];
+      return content ? Promise.resolve(content) : Promise.reject(new Error(`dia sem fixture: ${day}`));
+    });
     listProposalsMock.mockResolvedValue(proposalsResponse);
     updateMock.mockResolvedValue(patient);
     exportMock.mockResolvedValue(exportResponse);
@@ -248,10 +312,15 @@ describe('Ficha do Paciente', () => {
 
     await waitFor(() => expect(listProposalsMock).toHaveBeenCalled());
     expect(getMock).toHaveBeenCalledWith(PATIENT_ID);
-    expect(timelineMock).toHaveBeenCalledWith(
+    expect(timelineDaysMock).toHaveBeenCalledWith(
       PATIENT_ID,
-      expect.objectContaining({ page: 1, limit: 20, order: 'desc' }),
+      expect.objectContaining({ page: 1, limit: 30, order: 'desc' }),
     );
+    // O dia mais recente já vem aberto: o conteúdo dele é buscado sem clique.
+    await waitFor(() =>
+      expect(timelineDayMock).toHaveBeenCalledWith(PATIENT_ID, '2026-08-23', { order: 'asc' }),
+    );
+    expect(timelineDayMock).toHaveBeenCalledTimes(1);
     expect(listProposalsMock).toHaveBeenCalledWith(
       expect.objectContaining({ patientId: PATIENT_ID, page: 1 }),
     );
@@ -396,31 +465,64 @@ describe('Ficha do Paciente', () => {
 
   /* ── Bloco 2: timeline ──────────────────────────────────────────────── */
 
-  it('renderiza as quatro espécies da timeline, cada uma do seu jeito', async () => {
+  it('lista os dias e abre o mais recente com a conversa em balões e os eventos', async () => {
     renderPage();
 
-    await screen.findByText('Conversa iniciada');
-    const timeline = within(screen.getByLabelText('Histórico de interações'));
+    const timeline = within(await screen.findByLabelText('Histórico de interações'));
+    const recente = await timeline.findByRole('button', { name: /Dom, 23\/08\/2026/ });
+    expect(recente).toHaveAttribute('aria-expanded', 'true');
+    expect(recente).toHaveTextContent('1 mensagem');
+    const anterior = timeline.getByRole('button', { name: /Qui, 20\/08\/2026/ });
+    expect(anterior).toHaveAttribute('aria-expanded', 'false');
+    expect(anterior).toHaveTextContent('1 interação');
 
-    expect(timeline.getByText('Conversa iniciada')).toBeInTheDocument();
-    expect(timeline.getByText('WhatsApp')).toBeInTheDocument();
-
-    expect(timeline.getByText('Mensagem · Contato')).toBeInTheDocument();
-    expect(timeline.getByText('Olá, quanto custa um hemograma?')).toBeInTheDocument();
-
-    expect(timeline.getByText('Orçamento criado')).toBeInTheDocument();
+    // Texto inteiro no balão, não a prévia de 160.
+    expect(await timeline.findByText('Olá, quanto custa um hemograma?')).toBeInTheDocument();
+    expect(timeline.queryByText(/prévia de até 160/)).not.toBeInTheDocument();
+    expect(timeline.getByText(/Orçamento criado/)).toBeInTheDocument();
     expect(timeline.getByText('R$ 179,80')).toBeInTheDocument();
-
-    expect(timeline.getByText('Mudança de estágio')).toBeInTheDocument();
-    expect(timeline.getByText('Orçamento enviado → Follow-up')).toBeInTheDocument();
+    expect(timeline.getByText(/Estágio: Orçamento enviado → Follow-up/)).toBeInTheDocument();
+    // O dia fechado não carrega nem mostra nada.
+    expect(timeline.queryByText(/Conversa iniciada/)).not.toBeInTheDocument();
   });
 
-  it('avança a paginação da timeline pedindo a página 2 ao servidor', async () => {
+  it('abre e fecha um dia pelo cabeçalho', async () => {
     const user = userEvent.setup();
-    timelineMock.mockImplementation((_id, query) =>
-      Promise.resolve(query?.page === 2 ? timelinePage2 : timelinePage1),
+    renderPage();
+
+    const timeline = within(await screen.findByLabelText('Histórico de interações'));
+    const anterior = await timeline.findByRole('button', { name: /Qui, 20\/08\/2026/ });
+    await user.click(anterior);
+
+    expect(anterior).toHaveAttribute('aria-expanded', 'true');
+    expect(await timeline.findByText(/Conversa iniciada · WhatsApp/)).toBeInTheDocument();
+    expect(timelineDayMock).toHaveBeenCalledWith(PATIENT_ID, '2026-08-20', { order: 'asc' });
+    // Vários abertos ao mesmo tempo: o mais recente continua aberto.
+    expect(timeline.getByRole('button', { name: /Dom, 23\/08\/2026/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
     );
 
+    await user.click(anterior);
+    expect(anterior).toHaveAttribute('aria-expanded', 'false');
+    expect(timeline.queryByText(/Conversa iniciada/)).not.toBeInTheDocument();
+  });
+
+  it('o link do orçamento no dia abre o Modal da Proposta', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const timeline = within(await screen.findByLabelText('Histórico de interações'));
+    await user.click(await timeline.findByRole('button', { name: 'Abrir orçamento' }));
+
+    expect(useUIStore.getState().activeModal).toEqual({
+      kind: 'proposal',
+      id: '6d9a4c2b-71e5-4f18-8b0a-3c5d2e9f1a44',
+    });
+  });
+
+  it('pagina por dia pedindo a página 2 ao servidor', async () => {
+    const user = userEvent.setup();
     renderPage();
 
     expect(await screen.findByText(/página 1 de 2/)).toBeInTheDocument();
@@ -428,21 +530,24 @@ describe('Ficha do Paciente', () => {
     const timeline = within(screen.getByLabelText('Histórico de interações'));
     await user.click(timeline.getByRole('button', { name: 'Próxima' }));
 
+    // O primeiro dia da página nova vem aberto.
     expect(await screen.findByText('Bom dia! Como posso ajudar?')).toBeInTheDocument();
     expect(screen.getByText(/página 2 de 2/)).toBeInTheDocument();
-    expect(timelineMock).toHaveBeenCalledWith(PATIENT_ID, expect.objectContaining({ page: 2 }));
+    expect(timelineDaysMock).toHaveBeenCalledWith(PATIENT_ID, expect.objectContaining({ page: 2 }));
     expect(screen.queryByText('Olá, quanto custa um hemograma?')).not.toBeInTheDocument();
   });
 
   it('mostra o estado vazio da timeline sem inventar linhas', async () => {
-    timelineMock.mockResolvedValue({
-      entries: [],
-      pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+    timelineDaysMock.mockResolvedValue({
+      days: [],
+      timezone: 'America/Sao_Paulo',
+      pagination: { page: 1, limit: 30, total: 0, totalPages: 0 },
     });
 
     renderPage();
 
     expect(await screen.findByText('Nenhuma interação registrada')).toBeInTheDocument();
+    expect(timelineDayMock).not.toHaveBeenCalled();
   });
 
   /* ── Bloco 3: propostas ─────────────────────────────────────────────── */

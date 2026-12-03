@@ -436,6 +436,35 @@ test.describe('Fluxo 8: a ficha tem porta de entrada (D-079)', () => {
     await expect(page.getByLabel('Telefone', { exact: true })).toHaveValue(CARLA.phone);
   });
 
+  test('coluna 3 do Atendimento: Histórico por dia, fechado, abre em balões (CRMLAB-208)', async ({
+    page,
+    request,
+  }) => {
+    const mark = runMark();
+    const token = await apiLogin(request, E2E_USERS.alfaAttendant);
+    await sendMessage(request, token, `${mark} historico compacto`);
+    const hoje = (await fetchTimelineDays(request, token, CARLA.id)).days[0] as { day: string };
+
+    await loginAs(page, E2E_USERS.alfaAttendant);
+    await page.goto('/attendance');
+    await page.getByTestId('conversation-item').filter({ hasText: CARLA.name }).first().click();
+    await page.getByRole('button', { name: 'Mostrar contexto do contato' }).click();
+
+    const historico = page.getByRole('region', { name: 'Histórico', exact: true });
+    await expect(historico).toBeVisible();
+    const cabecalho = historico.getByRole('button').filter({ hasText: dayHeaderDate(hoje.day) });
+    // Todos os dias começam fechados.
+    await expect(cabecalho).toHaveAttribute('aria-expanded', 'false');
+
+    await cabecalho.click();
+    // Enviada pela atendente: balão à direita.
+    const balao = historico
+      .getByTestId('compact-bubble')
+      .filter({ hasText: `${mark} historico compacto` });
+    await expect(balao).toBeVisible();
+    await expect(balao).toHaveAttribute('data-side', 'agent');
+  });
+
   test('busca do inbox: o resultado de paciente abre a ficha', async ({ page }) => {
     await loginAs(page, E2E_USERS.alfaAttendant);
     await page.goto('/attendance');

@@ -18,13 +18,13 @@ import {
  * `guards.spec.tsx`.
  */
 describe('route-config — domínio LIS (Onda 10)', () => {
-  it('atendente vê /sales no trilho (TENANT_ROLES) mas não as telas gestor+', () => {
+  it('atendente vê /sales e a Busca Ativa no trilho, mas não as telas gestor+', () => {
     const paths = sidebarRoutesFor('attendant').map((r) => r.path);
 
     expect(paths).toContain('/sales');
+    expect(paths).toContain('/active-search'); // CRMLAB-207, D-343
     expect(paths).not.toContain('/results');
     expect(paths).not.toContain('/reconciliation');
-    expect(paths).not.toContain('/active-search');
     expect(paths).not.toContain('/settings/attendants');
     expect(paths).not.toContain('/settings/commissions');
     expect(paths).not.toContain('/settings/lis-integration');
@@ -69,6 +69,12 @@ describe('route-config — domínio LIS (Onda 10)', () => {
     expect(canAccess('manager', byPath['/results']!.requiredRoles)).toBe(true);
     expect(canAccess('attendant', byPath['/results']!.requiredRoles)).toBe(false);
 
+    // CRMLAB-207 (D-343): Busca Ativa é da atendente também; o representante não vê.
+    expect(canAccess('attendant', byPath['/active-search']!.requiredRoles)).toBe(true);
+    expect(canAccess('manager', byPath['/active-search']!.requiredRoles)).toBe(true);
+    expect(canAccess('admin', byPath['/active-search']!.requiredRoles)).toBe(true);
+    expect(canAccess('representative', byPath['/active-search']!.requiredRoles)).toBe(false);
+
     expect(canAccess('attendant', byPath['/sales']!.requiredRoles)).toBe(true);
     expect(canAccess('manager', byPath['/sales']!.requiredRoles)).toBe(true);
 
@@ -86,14 +92,13 @@ describe('sidebarSectionsFor — grupos do trilho (CRMLAB-4, D-129, enxugado no 
     expect(groups.map((g) => g.label)).toEqual(NAV_GROUPS.map((g) => g.label));
   });
 
-  it('grupo Gestão: Decisões, Resultados, Busca Ativa, Relatório de Visitação e Gestão da Operação (CRMLAB-150, D-321 · CRMLAB-193)', () => {
+  it('grupo Gestão: Decisões, Resultados, Relatório de Visitação e Gestão da Operação (CRMLAB-150, D-321 · CRMLAB-193; Busca Ativa saiu na D-343)', () => {
     const { groups } = sidebarSectionsFor('admin');
     const gestao = groups.find((g) => g.id === 'gestao');
 
     expect(gestao?.items.map((r) => r.label)).toEqual([
       'Decisões',
       'Resultados',
-      'Busca Ativa',
       'Relatório de Visitação',
       'Gestão da Operação',
     ]);
@@ -112,7 +117,7 @@ describe('sidebarSectionsFor — grupos do trilho (CRMLAB-4, D-129, enxugado no 
     ]);
   });
 
-  it('itens soltos: Atendimento, Chat Interno, Propostas, Vendas, Contatos e Digitalizações, nessa ordem', () => {
+  it('itens soltos: Atendimento, Chat Interno, Propostas, Vendas, Contatos, Digitalizações e Busca Ativa, nessa ordem', () => {
     const { ungrouped } = sidebarSectionsFor('admin');
 
     expect(ungrouped.map((r) => r.label)).toEqual([
@@ -122,7 +127,13 @@ describe('sidebarSectionsFor — grupos do trilho (CRMLAB-4, D-129, enxugado no 
       'Vendas',
       'Contatos',
       'Digitalizações',
+      'Busca Ativa',
     ]);
+  });
+
+  it('Busca Ativa fica solta logo abaixo de Digitalizações para a atendente também (CRMLAB-207, D-343)', () => {
+    const labels = sidebarSectionsFor('attendant').ungrouped.map((r) => r.label);
+    expect(labels.slice(-2)).toEqual(['Digitalizações', 'Busca Ativa']);
   });
 
   it('Decisões fica só para gestor e admin, no grupo Gestão (CRMLAB-146/150)', () => {
@@ -259,7 +270,10 @@ describe('Visitação por perfil (CRMLAB-189, D-329)', () => {
     const rep = sidebarRoutesFor('representative')
       .map((r) => r.path)
       .filter((path) => !path.startsWith('/visitation') && path !== '/reports/visitation');
-    const attendant = sidebarRoutesFor('attendant').map((r) => r.path);
+    // Busca Ativa é da atendente e não do representante (D-343).
+    const attendant = sidebarRoutesFor('attendant')
+      .map((r) => r.path)
+      .filter((path) => path !== '/active-search');
     expect(rep.sort()).toEqual([...attendant].sort());
   });
 

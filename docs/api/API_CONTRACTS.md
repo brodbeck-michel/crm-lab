@@ -5833,6 +5833,12 @@ qualquer `lis_budgets.proposal_id` do tenant estiver preenchido → `CONFLICT` c
 
 ### 10.2 Budgets
 
+**Papéis (CRMLAB-207, D-343):** a Busca Ativa é da equipe do laboratório — `GET /lis-budgets/pending`,
+`GET /lis-budgets/pending/summary` e `GET /lis-budgets/filters` (o seletor de atendente da tela)
+aceitam **attendant/manager/admin**, com a carteira inteira do tenant (sem recorte pelo usuário
+logado). O resto de `/lis-budgets` (Conferência, Resultados, por médico) continua **manager/admin**.
+`representative` → `403` nas cinco.
+
 #### GET /lis-budgets
 Listagem paginada de orçamentos do LIS — tela de Conferência.
 
@@ -5976,7 +5982,7 @@ Ordenado por `daysOpen DESC` (o mais antigo primeiro — é uma fila de cobranç
 
 **Erros:** `VALIDATION_ERROR` (400, `ageBand` fora do enum, data fora do formato ou `endDate`
 antes de `startDate`), `FORBIDDEN` (403,
-`details.requiredRoles: ["manager","admin"]`)
+`details.requiredRoles: ["attendant","manager","admin"]`, D-343)
 
 #### GET /lis-budgets/pending/summary
 Agregado da Busca Ativa por faixa de idade. Alimenta o PDF de Busca Ativa e a seção de busca ativa do
@@ -6001,7 +6007,7 @@ opcionais; período com a mesma regra de `GET /lis-budgets/pending`, D-334)
 `lossReasons` em `/analytics/conversion` (§5): o gráfico não pode ficar com buraco.
 
 **Erros:** `VALIDATION_ERROR` (400, data fora do formato ou `endDate` antes de `startDate`),
-`FORBIDDEN` (403, `details.requiredRoles: ["manager","admin"]`)
+`FORBIDDEN` (403, `details.requiredRoles: ["attendant","manager","admin"]`, D-343)
 
 #### GET /lis-budgets/by-doctor (CRMLAB-198, D-336; fonte trocada na D-338)
 Faturamento por médico solicitante: o bloco de Resultados e o top 10 do PDF Executivo. Gestor/admin
@@ -6082,7 +6088,7 @@ tela duplicar a query de "quais atendentes/convênios aparecem nos orçamentos d
 cadastro inteiro de `/attendants`/`/insurances`) — ordenados por nome. `issuedOnRange` é `null`
 nos dois campos quando `lis_budgets` está vazio (tenant que nunca importou).
 
-**Erros:** `FORBIDDEN` (403, `details.requiredRoles: ["manager","admin"]`)
+**Erros:** `FORBIDDEN` (403, `details.requiredRoles: ["attendant","manager","admin"]`, D-343)
 
 ---
 

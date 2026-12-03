@@ -466,3 +466,46 @@ describe('GET /lis-budgets/summary — bruto, desconto e liquido dos emitidos (C
     });
   });
 });
+
+describe('/lis-budgets — papéis da Busca Ativa (CRMLAB-207, D-343)', () => {
+  const ACTIVE_SEARCH_PATHS = ['/pending', '/pending/summary', '/filters'];
+  const MANAGER_ONLY_PATHS = ['', '/summary', '/by-doctor'];
+
+  it('atendente le a Busca Ativa com a carteira inteira do tenant (de outras atendentes tambem)', async () => {
+    const attendantUser = await createUser({ tenantId: tenantA.id, role: 'attendant', db });
+    const outra = await insertAttendant(tenantA.id, 'Outra');
+    await insertBudget(tenantA.id, {
+      number: 'P1',
+      issuedOn: '2026-08-01',
+      requisitionNumber: 'REQ-P1',
+      paidValue: 0,
+      attendantId: outra,
+      attendantName: 'Outra',
+    });
+
+    for (const path of ACTIVE_SEARCH_PATHS) {
+      const res = await app.agent.get(`${BASE}${path}`).set(app.auth(attendantUser));
+      expect(res.status, path).toBe(200);
+    }
+    const list = await app.agent.get(`${BASE}/pending`).set(app.auth(attendantUser));
+    const body = list.body as ListPendingLisBudgetsResponse;
+    expect(body.budgets.map((b) => b.number)).toEqual(['P1']);
+  });
+
+  it('atendente continua sem Conferencia, Resultados e por medico (403)', async () => {
+    const attendantUser = await createUser({ tenantId: tenantA.id, role: 'attendant', db });
+    for (const path of MANAGER_ONLY_PATHS) {
+      const res = await app.agent.get(`${BASE}${path}`).set(app.auth(attendantUser));
+      expect(res.status, path || '/').toBe(403);
+      expect((res.body as { error: { code: string } }).error.code).toBe('FORBIDDEN');
+    }
+  });
+
+  it('representante nao ve a Busca Ativa (403)', async () => {
+    const rep = await createUser({ tenantId: tenantA.id, role: 'representative', db });
+    for (const path of ACTIVE_SEARCH_PATHS) {
+      const res = await app.agent.get(`${BASE}${path}`).set(app.auth(rep));
+      expect(res.status, path).toBe(403);
+    }
+  });
+});

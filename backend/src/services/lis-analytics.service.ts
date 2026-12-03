@@ -42,6 +42,13 @@ export const cachePrefix = (tenantId: string): string => `lis:${tenantId}:`;
 
 const MANAGER_ROLES = ['manager', 'admin'] as const;
 
+/**
+ * Busca Ativa (CRMLAB-207, D-343): a atendente trabalha a fila de cobrança com a carteira
+ * inteira do tenant, como a gestão. Vale para `listPending`, `getPendingSummary` e
+ * `getFilters` (o seletor de atendente da tela). O representante fica de fora.
+ */
+export const ACTIVE_SEARCH_ROLES = ['attendant', 'manager', 'admin'] as const;
+
 export interface LisAnalyticsService {
   list(ctx: TenantContext, query: ListLisBudgetsQuery): Promise<ListLisBudgetsResponse>;
   getSummary(ctx: TenantContext, query: LisBudgetsSummaryQuery): Promise<LisBudgetsSummary>;
@@ -85,6 +92,12 @@ export interface LisAnalyticsServiceDeps {
 function assertManagerOrAdmin(ctx: TenantContext): void {
   if (ctx.role !== 'manager' && ctx.role !== 'admin') {
     throw new BusinessError('FORBIDDEN', { requiredRoles: [...MANAGER_ROLES] });
+  }
+}
+
+function assertActiveSearchRole(ctx: TenantContext): void {
+  if (!(ACTIVE_SEARCH_ROLES as readonly string[]).includes(ctx.role)) {
+    throw new BusinessError('FORBIDDEN', { requiredRoles: [...ACTIVE_SEARCH_ROLES] });
   }
 }
 
@@ -270,7 +283,7 @@ export function createLisAnalyticsService(deps: LisAnalyticsServiceDeps): LisAna
       ctx: TenantContext,
       query: ListPendingLisBudgetsQuery,
     ): Promise<ListPendingLisBudgetsResponse> {
-      assertManagerOrAdmin(ctx);
+      assertActiveSearchRole(ctx);
       if (query.ageBand !== undefined && !isAgeBand(query.ageBand)) {
         throw new BusinessError('VALIDATION_ERROR', {
           fields: { ageBand: `Deve ser um de: ${LIS_BUDGET_AGE_BANDS.join(', ')}` },
@@ -300,14 +313,14 @@ export function createLisAnalyticsService(deps: LisAnalyticsServiceDeps): LisAna
       ctx: TenantContext,
       query: PendingLisBudgetsSummaryQuery,
     ): Promise<PendingLisBudgetsSummary> {
-      assertManagerOrAdmin(ctx);
+      assertActiveSearchRole(ctx);
       return db.withTenant(ctx.tenantId, (tx) =>
         lisAnalyticsRepo.getPendingSummary(tx, ctx.tenantId, pendingFilter(query, now())),
       );
     },
 
     async getFilters(ctx: TenantContext): Promise<LisBudgetsFilters> {
-      assertManagerOrAdmin(ctx);
+      assertActiveSearchRole(ctx);
       return db.withTenant(ctx.tenantId, (tx) => lisAnalyticsRepo.getFilters(tx, ctx.tenantId));
     },
   };

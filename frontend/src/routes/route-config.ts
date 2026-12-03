@@ -46,6 +46,8 @@ export type NavIcon =
 export const TENANT_ROLES: readonly UserRole[] = ['attendant', 'representative', 'manager', 'admin'] as const;
 /** Visitação Médica (CRMLAB-189, D-329): a atendente fica de fora. */
 export const VISITATION: readonly UserRole[] = ['representative', 'manager', 'admin'] as const;
+/** Busca Ativa (CRMLAB-207, D-343): a atendente trabalha a fila; o representante fica de fora. */
+export const ACTIVE_SEARCH: readonly UserRole[] = ['attendant', 'manager', 'admin'] as const;
 export const MANAGER_PLUS: readonly UserRole[] = ['manager', 'admin'] as const;
 export const ADMIN_ONLY: readonly UserRole[] = ['admin'] as const;
 export const PLATFORM_ONLY: readonly UserRole[] = ['platform_operator'] as const;
@@ -210,6 +212,15 @@ export const APP_ROUTES: readonly AppRoute[] = [
     inSidebar: true,
     icon: 'scans',
   },
+  {
+    // CRMLAB-207 (D-343, PAGES.md §16): fila de cobrança da equipe, solta, logo abaixo de
+    // Digitalizações — saiu do grupo Gestão para todos os perfis.
+    path: '/active-search',
+    label: 'Busca Ativa',
+    requiredRoles: ACTIVE_SEARCH,
+    inSidebar: true,
+    icon: 'active-search',
+  },
 
   // ── Domínio LIS (Onda 10) ────────────────────────────────────────────────
   {
@@ -235,14 +246,6 @@ export const APP_ROUTES: readonly AppRoute[] = [
     label: 'Conferência',
     requiredRoles: MANAGER_PLUS,
     inSidebar: false,
-  },
-  {
-    path: '/active-search',
-    label: 'Busca Ativa',
-    requiredRoles: MANAGER_PLUS,
-    inSidebar: true,
-    icon: 'active-search',
-    group: 'gestao',
   },
   {
     // CRMLAB-193 (D-333): relatório da Visitação no grupo Gestão; o representante vê os dele.

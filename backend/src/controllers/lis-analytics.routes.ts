@@ -1,6 +1,7 @@
 /**
  * Rotas de KPIs do domínio LIS — `/api/v1/lis-budgets/*` (API_CONTRACTS.md
- * §10.2, Onda 9). Todas manager/admin.
+ * §10.2, Onda 9). Manager/admin, menos as três da Busca Ativa (`/pending`,
+ * `/pending/summary` e `/filters`), que a atendente também usa (CRMLAB-207, D-343).
  *
  *   GET /lis-budgets                 Conferência (listagem paginada)
  *   GET /lis-budgets/summary         Resultados
@@ -30,6 +31,7 @@ import { getContext } from '../http/context.js';
 import { denyPlatformOperator, requireAuth, requireRoles } from '../http/middleware/auth.js';
 import { validate, validated } from '../http/middleware/validate.js';
 import {
+  ACTIVE_SEARCH_ROLES,
   createLisAnalyticsService,
   MAX_LIMIT,
   type LisAnalyticsService,
@@ -89,10 +91,14 @@ export function lisAnalyticsModule(deps: ApiModuleDeps): ApiModule {
   });
 
   const router = Router();
-  router.use(requireAuth(), denyPlatformOperator(), requireRoles('manager', 'admin'));
+  // D-343: o papel é checado rota a rota — a Busca Ativa abre para a atendente, o resto não.
+  router.use(requireAuth(), denyPlatformOperator());
+  const managerOnly = requireRoles('manager', 'admin');
+  const activeSearch = requireRoles(...ACTIVE_SEARCH_ROLES);
 
   router.get(
     '/',
+    managerOnly,
     validate(listBudgetsQuerySchema, 'query'),
     handle(async (req, res) => {
       const query = validated<ListLisBudgetsQuery>(req, 'query');
@@ -103,6 +109,7 @@ export function lisAnalyticsModule(deps: ApiModuleDeps): ApiModule {
 
   router.get(
     '/summary',
+    managerOnly,
     validate(summaryQuerySchema, 'query'),
     handle(async (req, res) => {
       const query = validated<LisBudgetsSummaryQuery>(req, 'query');
@@ -113,6 +120,7 @@ export function lisAnalyticsModule(deps: ApiModuleDeps): ApiModule {
 
   router.get(
     '/by-doctor',
+    managerOnly,
     validate(byDoctorQuerySchema, 'query'),
     handle(async (req, res) => {
       const query = validated<LisDoctorRevenueQuery>(req, 'query');
@@ -123,6 +131,7 @@ export function lisAnalyticsModule(deps: ApiModuleDeps): ApiModule {
 
   router.get(
     '/pending/summary',
+    activeSearch,
     validate(pendingSummaryQuerySchema, 'query'),
     handle(async (req, res) => {
       const query = validated<PendingLisBudgetsSummaryQuery>(req, 'query');
@@ -136,6 +145,7 @@ export function lisAnalyticsModule(deps: ApiModuleDeps): ApiModule {
 
   router.get(
     '/pending',
+    activeSearch,
     validate(pendingQuerySchema, 'query'),
     handle(async (req, res) => {
       const query = validated<ListPendingLisBudgetsQuery>(req, 'query');
@@ -149,6 +159,7 @@ export function lisAnalyticsModule(deps: ApiModuleDeps): ApiModule {
 
   router.get(
     '/filters',
+    activeSearch,
     handle(async (req, res) => {
       const body: LisBudgetsFilters = await service.getFilters(getContext(req));
       res.status(200).json(body);

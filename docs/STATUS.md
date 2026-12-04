@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-03 (CRMLAB-207/209: Busca Ativa para a atendente e PDF; CRMLAB-208: histórico compacto na aba Contexto)
+**Última atualização:** 2026-12-04 (CRMLAB-210: rota da Busca Ativa liberada para a atendente)
 
 ---
 
@@ -4566,6 +4566,17 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### 🔄 CRMLAB-210 — Busca Ativa aparece no menu da atendente mas não abre (2026-12-04, hotfix)
+
+Branch `fix/CRMLAB-210-rota-busca-ativa-atendente`. Na v1.56.0 o CRMLAB-207 liberou o item do menu
+(`route-config.ts`, `ACTIVE_SEARCH`) e a API, mas a rota `/active-search` em `routes/index.tsx`
+continuou no bloco `RequireRoles(MANAGER_PLUS)`: a atendente via o item e voltava para a home com
+"Você não tem permissão".
+- **Correção:** `/active-search` num bloco próprio `RequireRoles(ACTIVE_SEARCH)`.
+- **Teste:** `routes-guard-match.spec.tsx` percorre a árvore real de rotas e exige que cada rota de
+  `APP_ROUTES` esteja sob um guard com os mesmos papéis do menu (vermelho no código antigo só na
+  Busca Ativa; as outras 32 batem).
 
 ### 🔄 CRMLAB-208 — Histórico compacto por dia na aba Contexto do Atendimento (2026-12-03, aguardando validação)
 

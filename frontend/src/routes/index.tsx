@@ -40,7 +40,14 @@ import PlatformBilling from '@/pages/Platform/Billing';
 import Digitalizar from '@/pages/Digitalizar';
 import Scans from '@/pages/Scans';
 import { RequireAuth, RequireRoles, RoleHomeRedirect } from './guards';
-import { ADMIN_ONLY, MANAGER_PLUS, PLATFORM_ONLY, TENANT_ROLES, VISITATION } from './route-config';
+import {
+  ACTIVE_SEARCH,
+  ADMIN_ONLY,
+  MANAGER_PLUS,
+  PLATFORM_ONLY,
+  TENANT_ROLES,
+  VISITATION,
+} from './route-config';
 
 /**
  * Árvore de rotas — docs/frontend/PAGES.md ("Mapa de Rotas").
@@ -62,7 +69,9 @@ import { ADMIN_ONLY, MANAGER_PLUS, PLATFORM_ONLY, TENANT_ROLES, VISITATION } fro
  */
 export function LegacyPatientsRedirect() {
   const { pathname, search, hash } = useLocation();
-  return <Navigate to={`${pathname.replace(/^\/patients/, '/contacts')}${search}${hash}`} replace />;
+  return (
+    <Navigate to={`${pathname.replace(/^\/patients/, '/contacts')}${search}${hash}`} replace />
+  );
 }
 
 export const appRoutes: RouteObject[] = [
@@ -134,6 +143,18 @@ export const appRoutes: RouteObject[] = [
         ],
       },
 
+      // ── Busca Ativa: atendente, gestor e admin (CRMLAB-207, D-343; CRMLAB-210) ──
+      // Os papéis têm que ser os mesmos do menu (`ACTIVE_SEARCH`) — routes-guard-match.spec.
+      {
+        element: <RequireRoles requiredRoles={ACTIVE_SEARCH} />,
+        children: [
+          {
+            element: <AppShell />,
+            children: [{ path: 'active-search', element: <ActiveSearch /> }],
+          },
+        ],
+      },
+
       // ── Configuração: gestor+ ───────────────────────────────────────────
       {
         element: <RequireRoles requiredRoles={MANAGER_PLUS} />,
@@ -145,7 +166,6 @@ export const appRoutes: RouteObject[] = [
               { path: 'decisions', element: <Decisions /> },
               { path: 'results', element: <Results /> },
               { path: 'reconciliation', element: <Reconciliation /> },
-              { path: 'active-search', element: <ActiveSearch /> },
               { path: 'settings/channels', element: <ChannelsSettings /> },
               { path: 'settings/operation', element: <OperationSettings /> },
               {

@@ -205,7 +205,7 @@ export default function Portfolios() {
                         {doctor.name}
                       </Link>
                       <div className="truncate text-caption text-neutral-600">
-                        {[doctor.crm ? `CRM ${crmLabel(doctor)}` : null, doctor.specialty, doctor.clinic]
+                        {[doctor.crm ? crmLabel(doctor) : null, doctor.specialty, doctor.clinic]
                           .filter(Boolean)
                           .join(' · ') || '—'}
                         {selection.kind === 'unassigned' && doctor.responsible ? ` · ${doctor.responsible.name}` : ''}

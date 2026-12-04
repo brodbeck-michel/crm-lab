@@ -1930,6 +1930,11 @@ CRMLAB-87) vem antes no mesmo grupo. Arquivo `pages/Visitation/Doctors.tsx`.
 - **Inativar/Reativar:** sem confirmação (é reversível); toast "Médico inativado"/"Médico
   reativado" e a lista recarrega.
 - **O nome do médico** (na tabela e no cartão) é link para a ficha (§22b, CRMLAB-89).
+- **CRMLAB-211 (D-344) — conselho:** no formulário, antes do número, `Select` "Conselho" com CRM,
+  CRN, CRO, CRBM e Outro (padrão CRM). Os rótulos do número e da UF passam a ser "Número do
+  conselho" e "UF do conselho". Onde a tela mostrava "CRM 12345/SC" (lista, cartão, topo da ficha,
+  busca do médico na proposta) passa a mostrar o conselho do médico ("CRN 1234/SC"; `OUTRO` aparece
+  como "Conselho 1234/SC"). A mensagem do 409 vira "Número já cadastrado para {nome}.".
 - **CRMLAB-188 (D-328):**
   - Filtros a mais: `Select` "Todas as especialidades" (`?specialtyId=`, de
     `GET /doctors/specialties`) e `Select` "Curva ABC: todas | A | B | C" (`?abcClass=`).

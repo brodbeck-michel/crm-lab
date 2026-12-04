@@ -58,6 +58,7 @@ import {
   DOCTOR_TIMELINE_MAX_LIMIT,
   DOCTOR_VISIT_HOURS_MAX,
   isValidTimeHHMM,
+  DOCTOR_COUNCILS,
   DOCTOR_LOOKUP_DEFAULT_LIMIT,
   DOCTOR_LOOKUP_MAX_LIMIT,
   DOCTOR_TRANSFER_MAX,
@@ -167,6 +168,8 @@ const visitHoursEntry = z
   .strict();
 
 const doctorFields = {
+  // Conselho do numero (D-344); so vale com numero — o service resolve.
+  council: z.enum(DOCTOR_COUNCILS).nullable().optional(),
   crm: optionalText(20),
   // Folga para espaco em volta (" sc"): o service normaliza e valida contra as 27 UFs.
   crmUf: optionalText(10),

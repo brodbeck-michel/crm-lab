@@ -10,7 +10,9 @@
  */
 import {
   VISITATION_RESPONSIBLE_ROLES,
+  toDoctorCouncil,
   type Doctor,
+  type DoctorCouncil,
   type DoctorAbcClass,
   type DoctorPortfolioAbc,
   type DoctorSortBy,
@@ -48,7 +50,7 @@ function folded(expression: string): string {
  * `u.name` vem do LEFT JOIN: o responsavel e exibido pelo nome. A
  * especialidade e o nome da LISTA; sem `specialty_id`, o texto antigo.
  */
-const COLUMNS = `d.id, d.name, d.crm, d.crm_uf, d.specialty_id,
+const COLUMNS = `d.id, d.name, d.council, d.crm, d.crm_uf, d.specialty_id,
   COALESCE(s.name, d.specialty) AS specialty_name,
   d.birth_day, d.birth_month, d.birth_year, d.clinic, d.accepts_private,
   d.monthly_consultations, d.monthly_private_consultations, d.consultation_fee,
@@ -68,6 +70,7 @@ const FROM = `FROM doctors d
 interface DoctorRow {
   id: string;
   name: string;
+  council: string | null;
   crm: string | null;
   crm_uf: string | null;
   specialty_id: string | null;
@@ -161,6 +164,7 @@ export function toDoctor(row: DoctorRow): Doctor {
   return {
     id: row.id,
     name: row.name,
+    council: toDoctorCouncil(row.council),
     crm: row.crm,
     crmUf: row.crm_uf,
     specialtyId: row.specialty_id,
@@ -288,6 +292,8 @@ export interface DoctorPage {
  */
 export interface DoctorFields {
   name: string;
+  /** Conselho do numero (D-344): `null` se e so se `crm` e `null` (CHECK da 077). */
+  council: DoctorCouncil | null;
   crm: string | null;
   crmUf: string | null;
   specialtyId: string | null;
@@ -331,6 +337,7 @@ export type DoctorPatch = Partial<DoctorFields> & { isActive?: boolean };
 /** Campo -> coluna fisica (e cast, quando o driver precisa). Whitelist: nada dinamico no SQL. */
 const PATCH_COLUMNS: Record<keyof DoctorPatch, { column: string; cast?: string }> = {
   name: { column: 'name' },
+  council: { column: 'council' },
   crm: { column: 'crm' },
   crmUf: { column: 'crm_uf' },
   specialtyId: { column: 'specialty_id', cast: 'uuid' },
@@ -562,9 +569,10 @@ export class DoctorRepository {
     });
   }
 
-  /** O medico que ja usa este (CRM, UF) no tenant, se houver — menos `exceptId`. */
+  /** O medico que ja usa este (conselho, numero, UF) no tenant, se houver — menos `exceptId`. */
   async findByCrm(
     tenantId: string,
+    council: DoctorCouncil,
     crm: string,
     crmUf: string,
     exceptId?: string,
@@ -572,9 +580,9 @@ export class DoctorRepository {
     return this.db.withTenant(tenantId, async (tx) => {
       const result = await tx.query<{ id: string; name: string; is_active: boolean }>(
         `SELECT id, name, is_active FROM doctors
-         WHERE crm = $1 AND crm_uf = $2 AND ($3::uuid IS NULL OR id <> $3::uuid)
+         WHERE council = $4 AND crm = $1 AND crm_uf = $2 AND ($3::uuid IS NULL OR id <> $3::uuid)
          LIMIT 1`,
-        [crm, crmUf, exceptId ?? null],
+        [crm, crmUf, exceptId ?? null, council],
       );
       const row = result.rows[0];
       return row ? { id: row.id, name: row.name, isActive: row.is_active } : null;

@@ -76,6 +76,7 @@ function visit(overrides: Partial<VisitDetail> = {}): VisitDetail {
     doctor: {
       id: 'doc-1',
       name: 'Dra. Júlia Costa',
+      council: 'CRM',
       crm: '12345',
       crmUf: 'SC',
       specialty: 'Ginecologia',
@@ -247,6 +248,7 @@ describe('Agenda (/visitation/agenda)', () => {
       doctor: {
         id: 'doc-2',
         name: 'Dr. Paulo Lima',
+        council: null,
         crm: null,
         crmUf: null,
         specialty: null,

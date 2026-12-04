@@ -7,7 +7,7 @@
  * Todo metodo abre `db.withTenant(tenantId, ...)` (camada 3 do isolamento) E
  * filtra `tenant_id = $1` explicitamente. Nenhum caminho usa `withoutTenant()`.
  */
-import type { DoctorAbcClass, VisitPurposeColor, VisitStatus } from '@crm-lab/shared';
+import { toDoctorCouncil, type DoctorAbcClass, type DoctorCouncil, type VisitPurposeColor, type VisitStatus } from '@crm-lab/shared';
 import type { DbClient } from '../db/types.js';
 import { visitScopeSql } from './visit.repository.js';
 
@@ -86,6 +86,7 @@ export interface StaleCriteria {
 export interface StaleDoctorRow {
   id: string;
   name: string;
+  council: DoctorCouncil | null;
   crm: string | null;
   crmUf: string | null;
   specialty: string | null;
@@ -335,6 +336,7 @@ export class VisitationReportRepository {
       const result = await tx.query<{
         id: string;
         name: string;
+        council: string | null;
         crm: string | null;
         crm_uf: string | null;
         specialty: string | null;
@@ -344,7 +346,7 @@ export class VisitationReportRepository {
         last_visit_at: Date | string | null;
       }>(
         `SELECT * FROM (
-           SELECT d.id, d.name, d.crm, d.crm_uf, d.specialty, d.abc_class,
+           SELECT d.id, d.name, d.council, d.crm, d.crm_uf, d.specialty, d.abc_class,
                   d.responsible_user_id, u.name AS responsible_name,
                   (SELECT MAX(v.check_out_at)
                      FROM doctor_visits v
@@ -359,6 +361,7 @@ export class VisitationReportRepository {
       return result.rows.map((row) => ({
         id: row.id,
         name: row.name,
+        council: toDoctorCouncil(row.council),
         crm: row.crm,
         crmUf: row.crm_uf,
         specialty: row.specialty,

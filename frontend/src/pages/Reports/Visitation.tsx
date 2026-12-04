@@ -26,6 +26,7 @@ import {
   type VisitationReportQuery,
   type VisitationReportRepresentativeRow,
   type VisitationReportStaleDoctor,
+  formatDoctorRegistration,
 } from '@crm-lab/shared';
 import { useVisitationReport, useVisitationStaleDoctors } from '@/api/visitation-reports';
 import { useVisitPurposes } from '@/api/visit-purposes';
@@ -151,10 +152,10 @@ export default function VisitationReportPage() {
 
   function exportStale() {
     if (!stale) return;
-    const header: CsvCell[] = ['Médico', 'CRM', 'Especialidade', 'Classe', 'Responsável', 'Última visita', 'Dias sem visita'];
+    const header: CsvCell[] = ['Médico', 'Conselho', 'Especialidade', 'Classe', 'Responsável', 'Última visita', 'Dias sem visita'];
     const rows = stale.doctors.map((doctor): CsvCell[] => [
       doctor.name,
-      doctor.crm ? `${doctor.crm}${doctor.crmUf ? `/${doctor.crmUf}` : ''}` : null,
+      formatDoctorRegistration(doctor.council, doctor.crm, doctor.crmUf),
       doctor.specialty,
       doctor.abcClass ?? 'Sem classe',
       doctor.responsible?.name ?? 'Sem responsável',

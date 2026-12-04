@@ -6490,6 +6490,7 @@ Não existe `DELETE`: inativar é `POST /doctors/:id/inactivate`.
 {
   "id": "5b0c8a2e-3f41-4d7a-9c61-2e8f4a7b1d90",
   "name": "Dra. Júlia Costa",
+  "council": "CRM",
   "crm": "12345",
   "crmUf": "SC",
   "specialty": "Ginecologia",
@@ -6506,8 +6507,10 @@ Não existe `DELETE`: inativar é `POST /doctors/:id/inactivate`.
   "updatedAt": "2026-10-02T13:00:00.000Z"
 }
 ```
-`crm` só com dígitos; `crmUf` sempre preenchida quando há `crm`. `responsible: null` = sem
-responsável.
+`crm` só com dígitos; `crmUf` sempre preenchida quando há `crm`. `council` (CRMLAB-211, D-344):
+`"CRM" | "CRN" | "CRO" | "CRBM" | "OUTRO"`, preenchido se e só se há `crm` — `crm`/`crmUf` são o
+número e a UF desse conselho; o mesmo campo vai no item de `GET /doctors/lookup`, no `doctor` da
+visita e no médico esquecido do relatório de visitação. `responsible: null` = sem responsável.
 
 ### GET /doctors
 
@@ -6597,6 +6600,7 @@ Audit: `transfer_doctor` por médico (`entityType: "doctor"`, `oldValues: { resp
 ```json
 {
   "name": "Dra. Júlia Costa",
+  "council": "CRM",
   "crm": "CRM 12.345",
   "crmUf": "sc",
   "specialty": "Ginecologia",
@@ -6613,6 +6617,8 @@ Audit: `transfer_doctor` por médico (`entityType: "doctor"`, `oldValues: { resp
 - Texto com espaço em volta é aparado; vazio ou `null` vira `null`.
 - `crm` → só dígitos (até 10); `crmUf` → maiúscula, uma das 27 UFs. **`crm` sem `crmUf` →
   `VALIDATION_ERROR`** (`details.fields.crmUf`).
+- `council` (D-344): um de `CRM`, `CRN`, `CRO`, `CRBM`, `OUTRO`. Com `crm` e sem `council`, vale
+  `CRM`; sem `crm`, o conselho fica `null` (o que vier é ignorado).
 - `email`, quando preenchido, tem de ser e-mail.
 - `responsibleId` (**obrigatório desde D-329** para gestor/admin): usuário **ativo** do **mesmo**
   laboratório com perfil `representative`, `manager` ou `admin`; ausente, `null` ou fora disso →
@@ -6623,14 +6629,15 @@ Audit: `transfer_doctor` por médico (`entityType: "doctor"`, `oldValues: { resp
 **Response (201):** o `Doctor`, cru. Gera audit log `create_doctor` (`newValues` com todos os
 campos; responsável como `responsibleId`).
 
-**Erros:** `VALIDATION_ERROR` (400, `details.fields`), **`DOCTOR_CRM_ALREADY_EXISTS`** (409 — (CRM,
-UF) já usado por outro médico do laboratório, ativo ou inativo; `details: { crm, crmUf,
-existingDoctor: { id, name, isActive } }`), `FORBIDDEN` (403, `platform_operator`)
+**Erros:** `VALIDATION_ERROR` (400, `details.fields`), **`DOCTOR_CRM_ALREADY_EXISTS`** (409 — (conselho,
+número, UF) já usado por outro médico do laboratório, ativo ou inativo; `details: { council, crm,
+crmUf, existingDoctor: { id, name, isActive } }`), `FORBIDDEN` (403, `platform_operator`)
 
 ### PATCH /doctors/:id
 Parcial: mesmos campos e validações do `POST`, todos opcionais. `null` (ou `""`) limpa o campo;
 `crm: null` limpa o CRM (a UF pode ir junto). O par CRM/UF é validado **depois** de juntar com o
-que já está gravado: `{ "crm": "999" }` vale se o médico já tem UF. O responsável só é revalidado
+que já está gravado: `{ "crm": "999" }` vale se o médico já tem UF; `{ "council": "CRN" }` troca só o
+conselho de quem já tem número. O responsável só é revalidado
 quando **muda** — um médico cujo responsável foi desativado continua editável. `isActive` **não**
 passa aqui (→ `VALIDATION_ERROR`).
 

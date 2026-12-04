@@ -8,6 +8,7 @@
  * não existe status "reagendada".
  */
 import type { IsoDateTime } from './api.types.js';
+import type { DoctorCouncil } from './doctor.types.js';
 import { isAllowedMediaMimeType, mediaCategoryOf } from './media.types.js';
 import type { VisitPurposeRef } from './visit-purpose.types.js';
 
@@ -115,6 +116,8 @@ export interface VisitPerson {
 export interface VisitDoctor {
   id: string;
   name: string;
+  /** Conselho do número (CRMLAB-211, D-344). */
+  council: DoctorCouncil | null;
   crm: string | null;
   crmUf: string | null;
   specialty: string | null;

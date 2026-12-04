@@ -279,6 +279,7 @@ export function createVisitationReportService(deps: VisitationReportServiceDeps)
         return {
           id: row.id,
           name: row.name,
+          council: row.council,
           crm: row.crm,
           crmUf: row.crmUf,
           specialty: row.specialty,

@@ -4577,6 +4577,8 @@ continuou no bloco `RequireRoles(MANAGER_PLUS)`: a atendente via o item e voltav
 - **Teste:** `routes-guard-match.spec.tsx` percorre a árvore real de rotas e exige que cada rota de
   `APP_ROUTES` esteja sob um guard com os mesmos papéis do menu (vermelho no código antigo só na
   Busca Ativa; as outras 32 batem).
+- **Junto, para o CI passar:** `dompurify` 3.4.17 → 3.5.1 no lock (transitiva do `jspdf`; alerta high
+  GHSA-qm7q-q8h9-jg8q publicado em 04/12). Só `package-lock.json`.
 
 ### 🔄 CRMLAB-208 — Histórico compacto por dia na aba Contexto do Atendimento (2026-12-03, aguardando validação)
 

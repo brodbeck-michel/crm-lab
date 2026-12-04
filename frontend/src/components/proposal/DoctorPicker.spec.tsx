@@ -41,7 +41,7 @@ describe('DoctorPicker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     lookupMock.mockResolvedValue({
-      doctors: [{ id: 'doc-1', name: 'Dra. Júlia Costa', crm: '12345', crmUf: 'SC', specialty: null }],
+      doctors: [{ id: 'doc-1', name: 'Dra. Júlia Costa', council: 'CRM', crm: '12345', crmUf: 'SC', specialty: null }],
     });
   });
 

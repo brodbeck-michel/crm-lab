@@ -107,6 +107,7 @@ const stale: VisitationReportStaleResponse = {
     {
       id: 'd-nunca',
       name: 'Dra. Nunca Visitada',
+      council: 'CRM',
       crm: '123',
       crmUf: 'SC',
       specialty: null,
@@ -118,6 +119,7 @@ const stale: VisitationReportStaleResponse = {
     {
       id: 'd-velho',
       name: 'Dr. Visita Antiga',
+      council: null,
       crm: null,
       crmUf: null,
       specialty: null,
@@ -262,7 +264,7 @@ describe('Relatório de Visitação (/reports/visitation)', () => {
     await user.click(staleButton!);
     const [staleFile, staleRows] = downloadMock.mock.calls[1]!;
     expect(staleFile).toBe('medicos-sem-visita-60-dias_2026-11-22.csv');
-    expect(staleRows[1]).toEqual(['Dra. Nunca Visitada', '123/SC', null, 'A', 'Carla Rep', 'Nunca visitado', null]);
+    expect(staleRows[1]).toEqual(['Dra. Nunca Visitada', 'CRM 123/SC', null, 'A', 'Carla Rep', 'Nunca visitado', null]);
     expect(staleRows[2]).toEqual(['Dr. Visita Antiga', null, null, 'B', 'Sem responsável', '01/08/2026', 113]);
   });
 

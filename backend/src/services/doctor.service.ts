@@ -28,6 +28,7 @@
  */
 import {
   BIRTH_YEAR_MIN,
+  DEFAULT_DOCTOR_COUNCIL,
   DOCTOR_CRM_MAX_DIGITS,
   DOCTOR_LOOKUP_DEFAULT_LIMIT,
   isBrazilUf,
@@ -40,6 +41,7 @@ import {
   type DoctorRevenue,
   type CreateDoctorRequest,
   type Doctor,
+  type DoctorCouncil,
   type DoctorCrmConflictDetails,
   type DoctorVisitHours,
   type DoctorLookupQuery,
@@ -171,18 +173,26 @@ function invalid(fields: Record<string, string>): BusinessError {
   return new BusinessError('VALIDATION_ERROR', { fields });
 }
 
+interface EffectiveCrm {
+  council: DoctorCouncil | null;
+  crm: string | null;
+  crmUf: string | null;
+}
+
 /**
- * CRM/UF efetivos depois do merge com o estado atual (no PATCH), ja
- * normalizados e validados. A validacao olha o PAR, por isso nao cabe no zod
- * da rota: `PATCH { crm }` vale se o medico ja tem UF.
+ * Conselho/numero/UF efetivos depois do merge com o estado atual (no PATCH),
+ * ja normalizados e validados. A validacao olha o CONJUNTO, por isso nao cabe
+ * no zod da rota: `PATCH { crm }` vale se o medico ja tem UF. Conselho so
+ * existe com numero; numero sem conselho assume `CRM` (D-344 item 1).
  */
 function resolveCrm(
-  crmInput: string | null | undefined,
-  ufInput: string | null | undefined,
-  current?: Pick<Doctor, 'crm' | 'crmUf'>,
-): { crm: string | null; crmUf: string | null } {
-  const crm = crmInput !== undefined ? normalizeCrm(crmInput) : (current?.crm ?? null);
-  const crmUf = ufInput !== undefined ? normalizeUf(ufInput) : (current?.crmUf ?? null);
+  dto: Pick<UpdateDoctorRequest, 'council' | 'crm' | 'crmUf'>,
+  current?: Pick<Doctor, 'council' | 'crm' | 'crmUf'>,
+): EffectiveCrm {
+  const crm = dto.crm !== undefined ? normalizeCrm(dto.crm) : (current?.crm ?? null);
+  const crmUf = dto.crmUf !== undefined ? normalizeUf(dto.crmUf) : (current?.crmUf ?? null);
+  const council =
+    crm === null ? null : ((dto.council !== undefined ? dto.council : current?.council) ?? DEFAULT_DOCTOR_COUNCIL);
 
   if (crm !== null && crm.length > DOCTOR_CRM_MAX_DIGITS) {
     throw invalid({ crm: `CRM com no máximo ${DOCTOR_CRM_MAX_DIGITS} dígitos` });
@@ -193,7 +203,7 @@ function resolveCrm(
   if (crm !== null && crmUf === null) {
     throw invalid({ crmUf: 'Informe a UF do CRM' });
   }
-  return { crm, crmUf };
+  return { council, crm, crmUf };
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
@@ -236,6 +246,7 @@ function hasAtMostTwoDecimals(value: number): boolean {
 function currentFields(doctor: Doctor): DoctorFields {
   return {
     name: doctor.name,
+    council: doctor.council,
     crm: doctor.crm,
     crmUf: doctor.crmUf,
     specialtyId: doctor.specialtyId,
@@ -279,6 +290,7 @@ function currentFields(doctor: Doctor): DoctorFields {
 function emptyFields(name: string): DoctorFields {
   return {
     name,
+    council: null,
     crm: null,
     crmUf: null,
     specialtyId: null,
@@ -365,31 +377,27 @@ export function createDoctorService(deps: DoctorServiceDeps): DoctorService {
     return specialty.name;
   }
 
-  /** (CRM, UF) ja usado por OUTRO medico do tenant -> 409 com quem e. */
-  async function assertCrmFree(
-    ctx: TenantContext,
-    crm: string | null,
-    crmUf: string | null,
-    exceptId?: string,
-  ): Promise<void> {
-    if (crm === null || crmUf === null) return;
-    const existing = await repository.findByCrm(ctx.tenantId, crm, crmUf, exceptId);
-    if (existing) throw crmConflict(crm, crmUf, existing);
+  /** (conselho, numero, UF) ja usado por OUTRO medico do tenant -> 409 com quem e. */
+  async function assertCrmFree(ctx: TenantContext, effective: EffectiveCrm, exceptId?: string): Promise<void> {
+    const { council, crm, crmUf } = effective;
+    if (council === null || crm === null || crmUf === null) return;
+    const existing = await repository.findByCrm(ctx.tenantId, council, crm, crmUf, exceptId);
+    if (existing) throw crmConflict({ council, crm, crmUf, existingDoctor: existing });
   }
 
-  function crmConflict(
-    crm: string,
-    crmUf: string,
-    existingDoctor: DoctorCrmConflictDetails['existingDoctor'],
-  ): BusinessError {
-    const details: DoctorCrmConflictDetails = { crm, crmUf, existingDoctor };
+  function crmConflict(details: DoctorCrmConflictDetails): BusinessError {
     return new BusinessError('DOCTOR_CRM_ALREADY_EXISTS', { ...details });
   }
 
-  /** Corrida entre o SELECT de duplicidade e a escrita: o indice unico decide. */
-  async function raceConflict(ctx: TenantContext, crm: string, crmUf: string): Promise<BusinessError> {
-    const existing = await repository.findByCrm(ctx.tenantId, crm, crmUf);
-    return crmConflict(crm, crmUf, existing ?? { id: '', name: '', isActive: true });
+  /**
+   * Corrida entre o SELECT de duplicidade e a escrita: o indice unico decide.
+   * `null` quando a violacao nao e de numero (nao ha numero completo).
+   */
+  async function raceConflict(ctx: TenantContext, effective: EffectiveCrm): Promise<BusinessError | null> {
+    const { council, crm, crmUf } = effective;
+    if (council === null || crm === null || crmUf === null) return null;
+    const existing = await repository.findByCrm(ctx.tenantId, council, crm, crmUf);
+    return crmConflict({ council, crm, crmUf, existingDoctor: existing ?? { id: '', name: '', isActive: true } });
   }
 
   /**
@@ -578,9 +586,9 @@ export function createDoctorService(deps: DoctorServiceDeps): DoctorService {
       const name = dto.name.trim();
       if (name.length === 0) throw invalid({ name: 'Informe o nome' });
 
-      const { crm, crmUf } = resolveCrm(dto.crm, dto.crmUf);
+      const effectiveCrm = resolveCrm(dto);
       const errors: Record<string, string> = {};
-      const fields: DoctorFields = { ...emptyFields(name), crm, crmUf, ...normalizeInput(dto, errors) };
+      const fields: DoctorFields = { ...emptyFields(name), ...effectiveCrm, ...normalizeInput(dto, errors) };
       checkEffective(fields, errors);
       if (Object.keys(errors).length > 0) throw invalid(errors);
 
@@ -593,16 +601,14 @@ export function createDoctorService(deps: DoctorServiceDeps): DoctorService {
       if (responsibleId === null) throw invalid({ responsibleId: 'Informe o responsável pela carteira' });
       await assertResponsible(ctx, responsibleId);
       fields.responsibleId = responsibleId;
-      await assertCrmFree(ctx, crm, crmUf);
+      await assertCrmFree(ctx, effectiveCrm);
 
       let created: Doctor;
       try {
         created = await repository.insert(ctx.tenantId, ctx.userId, fields);
       } catch (err) {
-        if (isUniqueViolation(err) && crm !== null && crmUf !== null) {
-          throw await raceConflict(ctx, crm, crmUf);
-        }
-        throw err;
+        const conflict = isUniqueViolation(err) ? await raceConflict(ctx, effectiveCrm) : null;
+        throw conflict ?? err;
       }
 
       await audit.record(ctx, {
@@ -634,10 +640,11 @@ export function createDoctorService(deps: DoctorServiceDeps): DoctorService {
         patch.name = name;
       }
 
-      // CRM/UF efetivos depois do PATCH (o par e validado junto, com o atual).
-      let effectiveCrm = { crm: current.crm, crmUf: current.crmUf };
-      if (dto.crm !== undefined || dto.crmUf !== undefined) {
-        effectiveCrm = resolveCrm(dto.crm, dto.crmUf, current);
+      // Conselho/numero/UF efetivos depois do PATCH (validados juntos, com o atual).
+      let effectiveCrm: EffectiveCrm = { council: current.council, crm: current.crm, crmUf: current.crmUf };
+      if (dto.council !== undefined || dto.crm !== undefined || dto.crmUf !== undefined) {
+        effectiveCrm = resolveCrm(dto, current);
+        patch.council = effectiveCrm.council;
         patch.crm = effectiveCrm.crm;
         patch.crmUf = effectiveCrm.crmUf;
       }
@@ -687,18 +694,16 @@ export function createDoctorService(deps: DoctorServiceDeps): DoctorService {
         throw invalid({ responsibleId: 'Informe o responsável pela carteira' });
       }
 
-      if (patch.crm !== undefined || patch.crmUf !== undefined) {
-        await assertCrmFree(ctx, effectiveCrm.crm, effectiveCrm.crmUf, id);
+      if (patch.council !== undefined || patch.crm !== undefined || patch.crmUf !== undefined) {
+        await assertCrmFree(ctx, effectiveCrm, id);
       }
 
       let updated: Doctor | null;
       try {
         updated = await repository.update(ctx.tenantId, id, patch);
       } catch (err) {
-        if (isUniqueViolation(err) && effectiveCrm.crm !== null && effectiveCrm.crmUf !== null) {
-          throw await raceConflict(ctx, effectiveCrm.crm, effectiveCrm.crmUf);
-        }
-        throw err;
+        const conflict = isUniqueViolation(err) ? await raceConflict(ctx, effectiveCrm) : null;
+        throw conflict ?? err;
       }
       if (!updated) throw notFound({ resource: 'doctor', id });
 
@@ -738,6 +743,7 @@ export function createDoctorService(deps: DoctorServiceDeps): DoctorService {
         doctors: page.rows.map((d) => ({
           id: d.id,
           name: d.name,
+          council: d.council,
           crm: d.crm,
           crmUf: d.crmUf,
           specialty: d.specialty,

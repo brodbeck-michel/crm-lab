@@ -8142,3 +8142,43 @@ ver a fila.
 **Motivo:** quem cobra é a atendente; a fila é operacional, não indicador de gestão.
 **Impacto:** backend `lis-analytics.routes.ts` e `lis-analytics.service.ts`; frontend
 `route-config.ts`. PAGES §16 e tabela de rotas, API_CONTRACTS §10.2.
+
+### D-344: Conselho no cadastro do médico e carga única dos solicitantes particulares (CRMLAB-211)
+**Contexto:** a D-335 (item 5) decidiu que o médico do Bitlab **não** entra sozinho no cadastro:
+o laboratório cadastra à mão e o vínculo com as requisições é feito na leitura, por CRM + UF. O
+Lab Santé (Thaisy, 04/12/2026) pediu o contrário para o histórico: puxar para o cadastro os médicos
+das requisições **particulares**, e poder cadastrar **nutricionista**, que tem CRN, não CRM. O
+cadastro só guardava CRM + UF, então um CRN 1234/SC colidiria com o CRM 1234/SC.
+**Decisão:** (dono do produto, 04/12/2026)
+1. **Conselho no cadastro:** `doctors.council`, um de `CRM`, `CRN`, `CRO`, `CRBM` ou `OUTRO`
+   (`DOCTOR_COUNCILS` em `shared/types/doctor.types.ts`). Preenchido **se e só se** há número
+   (`crm`); sem conselho no corpo, número novo assume `CRM` (compatível com quem já chama a API). Os
+   médicos que já têm número viram `CRM` na migração 077. Os campos `crm`/`crmUf` mantêm o nome no
+   fio e passam a ser "número do conselho" e "UF do conselho".
+2. **Unicidade:** passa a ser **(laboratório, conselho, número, UF)**. O `409
+   DOCTOR_CRM_ALREADY_EXISTS` ganha `council` em `details`.
+3. **Vínculo com o LIS (revoga a parte de conselho da D-335 item 5):** o conselho da requisição é
+   lido como `NULL` → `CRM`; `CRM`/`CRN`/`CRO`/`CRBM` → ele mesmo; qualquer outro → `OUTRO`; e tem
+   de ser igual a `doctors.council`. Uma expressão só (`lisCouncilSql`, em
+   `lis-doctor-revenue.repository.ts`) para o relatório, a ficha e a curva ABC.
+4. **Especialidade "Nutricionista"** entra na lista padrão (`DEFAULT_DOCTOR_SPECIALTIES`) e é semeada
+   em todos os laboratórios pela migração 078 (se já houver uma com o mesmo nome normalizado, nada
+   muda). A especialidade continua escolhida à mão na ficha.
+5. **Carga única (migração 078, dados, idempotente):** para cada laboratório, um médico por
+   (conselho normalizado, número, UF) das `lis_requisitions` **particulares**
+   (`upper(btrim(insurance_type)) = 'PARTICULAR'`; `Convenio` e `Hibrido` ficam de fora) com médico
+   **identificado** (número com 3 a 10 dígitos e UF válida) e nome. Nome = o da requisição mais
+   recente. Entra **ativo**, **sem especialidade**, **sem responsável**, `created_by` nulo e com a
+   observação "Importado das requisições particulares do Bitlab (CRMLAB-211)". Quem já está
+   cadastrado (ativo ou inativo, mesmo conselho/número/UF) não é tocado. Sem audit por médico (é
+   migração, como a 071).
+6. **Só esta vez:** médico que aparecer depois continua sendo cadastrado à mão (a D-335 vale daqui
+   para a frente). Não há job nem botão de importação.
+7. Os importados aparecem no filtro **"Sem responsável"** (D-329); para editar um deles é preciso
+   atribuir o responsável na mesma edição, como já é a regra.
+**Motivo:** o laboratório quer trabalhar a carteira de quem já manda paciente particular sem
+digitar centenas de médicos; o conselho evita juntar nutricionista e médico de mesmo número.
+**Impacto:** migrações 077 (DDL) e 078 (dados); `shared/types/doctor.types.ts`;
+`doctor.repository.ts`, `doctor.service.ts`, `doctor.routes.ts`, `lis-doctor-revenue.repository.ts`;
+frontend `DoctorModal.tsx` e onde o número aparece ("CRN 1234/SC"). SCHEMA §55, BUSINESS_RULES §12,
+API_CONTRACTS §13, API_ERRORS, PAGES §22.

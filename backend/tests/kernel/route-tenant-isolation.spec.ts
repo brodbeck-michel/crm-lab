@@ -1455,8 +1455,8 @@ async function buildLab(prefix: string, secret: boolean): Promise<Lab> {
 
   const doctorRow = await db.withoutTenant((tx) =>
     tx.query<{ id: string }>(
-      `INSERT INTO doctors (tenant_id, name, crm, crm_uf, responsible_user_id)
-       VALUES ($1, $2, '12345', 'SC', $3) RETURNING id`,
+      `INSERT INTO doctors (tenant_id, name, council, crm, crm_uf, responsible_user_id)
+       VALUES ($1, $2, 'CRM', '12345', 'SC', $3) RETURNING id`,
       [tenant.id, secret ? BETA_SECRETS.doctor : `Dr. ${prefix}`, manager.id],
     ),
   );

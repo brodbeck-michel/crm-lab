@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { DOCTOR_ABC_CLASSES, type Doctor, type DoctorAbcClass, type ListDoctorsQuery } from '@crm-lab/shared';
+import {
+  DOCTOR_ABC_CLASSES,
+  formatDoctorRegistration,
+  type Doctor,
+  type DoctorAbcClass,
+  type ListDoctorsQuery,
+} from '@crm-lab/shared';
 import { doctorsApi } from '@/api/doctors';
 import { queryKeys, queryScopes } from '@/api/query-keys';
 import { useApiErrorHandler } from '@/hooks';
@@ -30,9 +36,9 @@ const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   { value: 'all', label: 'Todos' },
 ];
 
-/** `12345/SC`, ou `—` sem CRM. */
-export function crmLabel(doctor: Pick<Doctor, 'crm' | 'crmUf'>): string {
-  return doctor.crm ? `${doctor.crm}/${doctor.crmUf ?? ''}` : '—';
+/** `CRM 12345/SC` / `CRN 1234/SC` (D-344), ou `—` sem número. */
+export function crmLabel(doctor: Pick<Doctor, 'council' | 'crm' | 'crmUf'>): string {
+  return formatDoctorRegistration(doctor.council, doctor.crm, doctor.crmUf) ?? '—';
 }
 
 /**
@@ -166,7 +172,7 @@ export default function Doctors() {
     },
     {
       key: 'crm',
-      header: 'CRM',
+      header: 'Conselho',
       render: (doctor) => <span className="whitespace-nowrap tabular-nums">{crmLabel(doctor)}</span>,
     },
     { key: 'clinic', header: 'Clínica', render: (doctor) => doctor.clinic ?? '—' },
@@ -308,7 +314,7 @@ export default function Doctors() {
                       <AbcBadge doctor={doctor} />
                     </div>
                     <div className="text-caption text-neutral-600">
-                      {[doctor.crm ? `CRM ${crmLabel(doctor)}` : null, doctor.specialty].filter(Boolean).join(' · ') ||
+                      {[doctor.crm ? crmLabel(doctor) : null, doctor.specialty].filter(Boolean).join(' · ') ||
                         'Sem CRM'}
                     </div>
                   </div>

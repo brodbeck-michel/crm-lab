@@ -8,6 +8,9 @@
 import { readFile } from 'node:fs/promises';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_DOCTOR_SPECIALTIES } from '@crm-lab/shared';
+
+// A 071 é retrato do dia: "Nutricionista" entrou na lista padrão depois, pela 078 (CRMLAB-211).
+const SEEDED_BY_071 = DEFAULT_DOCTOR_SPECIALTIES.filter((name) => name !== 'Nutricionista');
 import type { DbClient } from '../../src/db/types.js';
 import { createProposal, createTenant, type TenantRecord } from '../helpers/factories.js';
 import { getTestDb, resetDatabase } from '../helpers/test-db.js';
@@ -103,9 +106,9 @@ describe('migração 071', () => {
     expect((await doctorRow(empty))?.specialty_id).toBeNull();
 
     const namesA = await specialtyNames(tenantA.id);
-    expect(namesA).toHaveLength(DEFAULT_DOCTOR_SPECIALTIES.length + 1);
+    expect(namesA).toHaveLength(SEEDED_BY_071.length + 1);
     // o outro laboratório recebe só a lista padrão
-    expect(await specialtyNames(tenantB.id)).toHaveLength(DEFAULT_DOCTOR_SPECIALTIES.length);
+    expect(await specialtyNames(tenantB.id)).toHaveLength(SEEDED_BY_071.length);
   });
 
   it('secretária: o contato antigo vira o nome', async () => {

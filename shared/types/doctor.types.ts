@@ -27,6 +27,55 @@ export function isBrazilUf(value: string): value is BrazilUf {
   return (BRAZIL_UFS as readonly string[]).includes(value);
 }
 
+/**
+ * Conselho profissional do número (`doctors.council`, CRMLAB-211, D-344). `crm`/`crmUf`
+ * guardam o número e a UF DESTE conselho. `OUTRO` = qualquer conselho fora da lista.
+ */
+export const DOCTOR_COUNCILS = ['CRM', 'CRN', 'CRO', 'CRBM', 'OUTRO'] as const;
+
+export type DoctorCouncil = (typeof DOCTOR_COUNCILS)[number];
+
+/** Conselho assumido quando há número e nenhum conselho foi dito. */
+export const DEFAULT_DOCTOR_COUNCIL: DoctorCouncil = 'CRM';
+
+export const DOCTOR_COUNCIL_LABELS: Readonly<Record<DoctorCouncil, string>> = {
+  CRM: 'CRM',
+  CRN: 'CRN',
+  CRO: 'CRO',
+  CRBM: 'CRBM',
+  OUTRO: 'Outro',
+};
+
+export function isDoctorCouncil(value: string): value is DoctorCouncil {
+  return (DOCTOR_COUNCILS as readonly string[]).includes(value);
+}
+
+/** Coluna `doctors.council` → tipo (o CHECK da 077 garante a lista; o resto vira `null`). */
+export function toDoctorCouncil(value: string | null | undefined): DoctorCouncil | null {
+  return value !== null && value !== undefined && isDoctorCouncil(value) ? value : null;
+}
+
+/**
+ * Conselho vindo do LIS → conselho do cadastro (D-344 item 3): vazio é `CRM`, fora da
+ * lista é `OUTRO`. O SQL equivalente é `lisCouncilSql` (lis-doctor-revenue.repository).
+ */
+export function lisCouncilToDoctorCouncil(value: string | null | undefined): DoctorCouncil {
+  const upper = (value ?? '').trim().toUpperCase();
+  if (upper === '') return DEFAULT_DOCTOR_COUNCIL;
+  return isDoctorCouncil(upper) && upper !== 'OUTRO' ? upper : 'OUTRO';
+}
+
+/** `CRN 1234/SC`; `OUTRO` vira "Conselho 1234/SC". `null` sem número. */
+export function formatDoctorRegistration(
+  council: DoctorCouncil | null,
+  crm: string | null,
+  crmUf: string | null,
+): string | null {
+  if (crm === null) return null;
+  const prefix = council === 'OUTRO' ? 'Conselho' : (council ?? DEFAULT_DOCTOR_COUNCIL);
+  return `${prefix} ${crm}${crmUf ? `/${crmUf}` : ''}`;
+}
+
 /** Tamanho máximo do CRM depois da normalização (coluna `doctors.crm`). */
 export const DOCTOR_CRM_MAX_DIGITS = 10;
 
@@ -97,6 +146,7 @@ export const DEFAULT_DOCTOR_SPECIALTIES = [
   'Nefrologia',
   'Neurocirurgia',
   'Neurologia',
+  'Nutricionista',
   'Nutrologia',
   'Oftalmologia',
   'Oncologia Clínica',
@@ -290,7 +340,9 @@ export interface DoctorResponsible {
 export interface Doctor {
   id: string;
   name: string;
-  /** Só dígitos. `null` = sem CRM informado. */
+  /** Conselho do número (D-344). `null` se e só se `crm` é `null`. */
+  council: DoctorCouncil | null;
+  /** Número do conselho, só dígitos. `null` = sem número informado. */
   crm: string | null;
   /** UF do CRM, maiúscula. Sempre preenchida quando há `crm`. */
   crmUf: string | null;
@@ -442,6 +494,7 @@ export interface DoctorLookupQuery {
 export interface DoctorLookupItem {
   id: string;
   name: string;
+  council: DoctorCouncil | null;
   crm: string | null;
   crmUf: string | null;
   specialty: string | null;
@@ -474,6 +527,8 @@ export interface TransferDoctorsResponse {
  */
 export interface CreateDoctorRequest {
   name: string;
+  /** Com `crm` e sem conselho → `CRM`. Sem `crm`, ignorado (D-344). */
+  council?: DoctorCouncil | null;
   crm?: string | null;
   crmUf?: string | null;
   /** Especialidade ATIVA da lista do laboratório. */
@@ -531,6 +586,7 @@ export interface DoctorAbcRecalculation {
 
 /** `details` do `409 DOCTOR_CRM_ALREADY_EXISTS` — o médico que já usa o CRM. */
 export interface DoctorCrmConflictDetails {
+  council: DoctorCouncil;
   crm: string;
   crmUf: string;
   existingDoctor: { id: string; name: string; isActive: boolean };

@@ -197,6 +197,7 @@ describe('unicidade de (tenant, CRM, UF)', () => {
     const error = errorOf(response);
     expect(error.code).toBe('DOCTOR_CRM_ALREADY_EXISTS');
     expect(error.details as unknown as DoctorCrmConflictDetails).toEqual({
+      council: 'CRM',
       crm: '12345',
       crmUf: 'SC',
       existingDoctor: { id: first.id, name: 'Dr. Primeiro', isActive: true },
@@ -235,11 +236,40 @@ describe('unicidade de (tenant, CRM, UF)', () => {
       .expect(200);
   });
 
+  it('conselho (D-344): CRN e CRM com o mesmo número convivem; sem conselho vale CRM; sem número, sem conselho', async () => {
+    const medico = await createOk(repA, { name: 'Dr. Médico', crm: '1234', crmUf: 'SC' });
+    expect(medico.council).toBe('CRM');
+    const nutri = await createOk(repA, { name: 'Nutri Bia', council: 'CRN', crm: '1234', crmUf: 'SC' });
+    expect(nutri.council).toBe('CRN');
+    const semNumero = await createOk(repA, { name: 'Dr. Sem Número', council: 'CRO' });
+    expect(semNumero.council).toBeNull();
+
+    const dup = await create(repA, { name: 'Outra Nutri', council: 'CRN', crm: '1234', crmUf: 'SC' });
+    expect(dup.status).toBe(409);
+    expect(errorOf(dup).details).toMatchObject({ council: 'CRN', existingDoctor: { id: nutri.id } });
+
+    // PATCH só do conselho mantém número/UF; para um conselho já usado com o mesmo número -> 409.
+    const clash = await app.agent.patch(`${BASE}/${nutri.id}`).set(app.auth(repA)).send({ council: 'CRM' });
+    expect(clash.status).toBe(409);
+    const cro = await app.agent.patch(`${BASE}/${nutri.id}`).set(app.auth(repA)).send({ council: 'CRO' }).expect(200);
+    expect(cro.body as Doctor).toMatchObject({ council: 'CRO', crm: '1234', crmUf: 'SC' });
+
+    const limpo = await app.agent
+      .patch(`${BASE}/${nutri.id}`)
+      .set(app.auth(repA))
+      .send({ crm: null, crmUf: null })
+      .expect(200);
+    expect((limpo.body as Doctor).council).toBeNull();
+
+    const invalido = await create(repA, { name: 'X', council: 'CRF', crm: '1', crmUf: 'SC' });
+    expect(invalido.status).toBe(400);
+  });
+
   it('o índice único parcial segura a corrida mesmo sem passar pelo service', async () => {
     await createOk(repA, { name: 'Dr. A', crm: '900', crmUf: 'SC' });
     await expect(
       db.withTenant(tenantA.id, (tx) =>
-        tx.query(`INSERT INTO doctors (tenant_id, name, crm, crm_uf) VALUES ($1, 'Dr. B', '900', 'SC')`, [
+        tx.query(`INSERT INTO doctors (tenant_id, name, council, crm, crm_uf) VALUES ($1, 'Dr. B', 'CRM', '900', 'SC')`, [
           tenantA.id,
         ]),
       ),

@@ -3,6 +3,9 @@ import type { FormEvent, ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BRAZIL_UFS,
+  DEFAULT_DOCTOR_COUNCIL,
+  DOCTOR_COUNCILS,
+  DOCTOR_COUNCIL_LABELS,
   DOCTOR_VISIT_HOURS_MAX,
   WEEKDAYS,
   WEEKDAY_SHORT_LABELS,
@@ -12,6 +15,7 @@ import {
   normalizeCrm,
   type CreateDoctorRequest,
   type Doctor,
+  type DoctorCouncil,
   type DoctorCrmConflictDetails,
   type DoctorSpecialty,
   type DoctorSpecialtyConflictDetails,
@@ -47,6 +51,7 @@ type AcceptsPrivateChoice = '' | 'yes' | 'no';
 
 interface DoctorForm {
   name: string;
+  council: DoctorCouncil;
   crm: string;
   crmUf: string;
   specialtyId: string;
@@ -91,6 +96,7 @@ const str = (value: number | string | null | undefined): string => (value === nu
 function toForm(doctor?: Doctor): DoctorForm {
   return {
     name: doctor?.name ?? '',
+    council: doctor?.council ?? DEFAULT_DOCTOR_COUNCIL,
     crm: doctor?.crm ?? '',
     crmUf: doctor?.crmUf ?? '',
     specialtyId: doctor?.specialtyId ?? '',
@@ -146,20 +152,20 @@ function moneyOrNull(value: string): number | null {
 
 const orNull = (value: string) => (value.trim().length > 0 ? value.trim() : null);
 
-/** Mensagem do 409: diz quem já usa o CRM e, se inativo, que o caminho é reativar. */
+/** Mensagem do 409: diz quem já usa o número e, se inativo, que o caminho é reativar. */
 function crmConflictMessage(details: Record<string, unknown> | undefined): string {
   const existing = (details as Partial<DoctorCrmConflictDetails> | undefined)?.existingDoctor;
-  if (!existing?.name) return 'Já existe um médico com este CRM e UF.';
+  if (!existing?.name) return 'Já existe um médico com este conselho, número e UF.';
   return existing.isActive
-    ? `CRM já cadastrado para ${existing.name}.`
-    : `CRM já cadastrado para ${existing.name} (inativo). Reative o cadastro em vez de criar outro.`;
+    ? `Número já cadastrado para ${existing.name}.`
+    : `Número já cadastrado para ${existing.name} (inativo). Reative o cadastro em vez de criar outro.`;
 }
 
 /** Mesmas regras do servidor (D-328) — só para não gastar a ida; o backend valida de novo. */
 function validate(form: DoctorForm): Record<string, string> {
   const errors: Record<string, string> = {};
   if (form.name.trim().length === 0) errors.name = 'Informe o nome';
-  if (normalizeCrm(form.crm) !== null && form.crmUf === '') errors.crmUf = 'Informe a UF do CRM';
+  if (normalizeCrm(form.crm) !== null && form.crmUf === '') errors.crmUf = 'Informe a UF do conselho';
   if (!form.responsibleId) errors.responsibleId = 'Escolha o responsável pela carteira';
 
   const birthday = (dayKey: string, yearKey: string, day: string, month: string, year: string) => {
@@ -217,8 +223,9 @@ function validate(form: DoctorForm): Record<string, string> {
 /** Rótulo de cada campo que pode receber erro — para o toast "Corrija: …" (CRMLAB-195). */
 const FIELD_LABELS: Record<string, string> = {
   name: 'Nome',
-  crm: 'CRM',
-  crmUf: 'UF do CRM',
+  council: 'Conselho',
+  crm: 'Número do conselho',
+  crmUf: 'UF do conselho',
   specialtyId: 'Especialidade',
   birthDay: 'Aniversário do médico',
   birthMonth: 'Aniversário do médico',
@@ -266,6 +273,8 @@ function toRequest(form: DoctorForm): CreateDoctorRequest {
   // Vazio vai como `null`: no PATCH isso limpa o campo, no POST é o mesmo que ausente.
   return {
     name: form.name.trim(),
+    // Sem número não há conselho (D-344); o servidor ignora, mas não mandamos lixo.
+    council: normalizeCrm(form.crm) === null ? null : form.council,
     crm: orNull(form.crm),
     crmUf: orNull(form.crmUf),
     specialtyId: form.specialtyId || null,
@@ -513,14 +522,23 @@ export function DoctorModal({ doctor, assignees, onClose }: DoctorModalProps) {
           <div className="md:col-span-2">
             <Input label="Nome" required {...bind('name')} />
           </div>
-          <Input label="CRM" hint="Opcional. Só os números." inputMode="numeric" {...bind('crm')} />
-          <Select
-            label="UF do CRM"
-            value={form.crmUf}
-            onChange={(e) => set('crmUf', e.target.value)}
-            options={ufOptions}
-            error={fieldErrors.crmUf}
-          />
+          <div className="grid grid-cols-1 gap-lg md:col-span-2 md:grid-cols-3">
+            <Select
+              label="Conselho"
+              value={form.council}
+              onChange={(e) => set('council', DOCTOR_COUNCILS.find((c) => c === e.target.value) ?? DEFAULT_DOCTOR_COUNCIL)}
+              options={DOCTOR_COUNCILS.map((c) => ({ value: c, label: DOCTOR_COUNCIL_LABELS[c] }))}
+              error={fieldErrors.council}
+            />
+            <Input label="Número do conselho" hint="Opcional. Só os números." inputMode="numeric" {...bind('crm')} />
+            <Select
+              label="UF do conselho"
+              value={form.crmUf}
+              onChange={(e) => set('crmUf', e.target.value)}
+              options={ufOptions}
+              error={fieldErrors.crmUf}
+            />
+          </div>
           <div className="flex flex-col gap-xs md:col-span-2">
             <Select
               label="Especialidade"

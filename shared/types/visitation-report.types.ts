@@ -10,7 +10,7 @@
  * IGNORA o `responsibleId` que ele mandar.
  */
 import type { IsoDate, IsoDateTime } from './api.types.js';
-import type { DoctorAbcClass } from './doctor.types.js';
+import type { DoctorAbcClass, DoctorCouncil } from './doctor.types.js';
 import type { VisitPurposeColor } from './visit-purpose.types.js';
 
 /** Período máximo de uma consulta, em dias (inclusive as duas pontas). */
@@ -133,6 +133,8 @@ export interface VisitationReportStaleQuery {
 export interface VisitationReportStaleDoctor {
   id: string;
   name: string;
+  /** Conselho do número (CRMLAB-211, D-344). */
+  council: DoctorCouncil | null;
   crm: string | null;
   crmUf: string | null;
   specialty: string | null;

@@ -8,6 +8,8 @@ export function buildDoctor(overrides: Partial<Doctor> = {}): Doctor {
   return {
     id: 'doc-1',
     name: 'Dra. Júlia Costa',
+    // Com número e sem conselho dito, o servidor devolve CRM (D-344).
+    council: overrides.crm ? 'CRM' : null,
     crm: null,
     crmUf: null,
     specialtyId: null,

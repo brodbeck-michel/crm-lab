@@ -92,8 +92,8 @@ let crmSeq = 1000;
 async function doctor(tenantId: string, name: string, crm: string | null = String((crmSeq += 1))): Promise<string> {
   const result = await db.withoutTenant((tx) =>
     tx.query<{ id: string }>(
-      'INSERT INTO doctors (tenant_id, name, crm, crm_uf) VALUES ($1, $2, $3, $4) RETURNING id',
-      [tenantId, name, crm, crm === null ? null : 'SC'],
+      'INSERT INTO doctors (tenant_id, name, council, crm, crm_uf) VALUES ($1, $2, $5, $3, $4) RETURNING id',
+      [tenantId, name, crm, crm === null ? null : 'SC', crm === null ? null : 'CRM'],
     ),
   );
   return result.rows[0]?.id as string;

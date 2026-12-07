@@ -14,6 +14,7 @@ import {
   type VisitPurposeRef,
   type VisitStatus,
   type VisitType,
+  formatDoctorRegistration,
 } from '@crm-lab/shared';
 import { visitsApi } from '@/api/visits';
 import { useVisitPurposes } from '@/api/visit-purposes';
@@ -1285,7 +1286,7 @@ function VisitModal({
               <div className="font-heading text-section text-text">{visit.doctor.name}</div>
               <div className="text-caption text-neutral-600">
                 {[
-                  visit.doctor.crm ? `CRM ${visit.doctor.crm}/${visit.doctor.crmUf ?? ''}` : null,
+                  formatDoctorRegistration(visit.doctor.council, visit.doctor.crm, visit.doctor.crmUf),
                   visit.doctor.specialty,
                 ]
                   .filter(Boolean)

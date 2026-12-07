@@ -128,7 +128,7 @@ describe('Doctors (/visitation/doctors)', () => {
 
     await waitFor(() => expect(screen.getByTestId('doctors-table')).toBeInTheDocument());
     expect(table().getByText('Dra. Júlia Costa')).toBeInTheDocument();
-    expect(table().getByText('12345/SC')).toBeInTheDocument();
+    expect(table().getByText('CRM 12345/SC')).toBeInTheDocument();
     expect(table().getByText('Clínica Vida')).toBeInTheDocument();
     expect(table().getByText('Ana Gestora')).toBeInTheDocument();
     expect(table().getByText('Ativo')).toBeInTheDocument();
@@ -200,8 +200,11 @@ describe('Doctors (/visitation/doctors)', () => {
     await user.click(screen.getByRole('button', { name: '+ Novo médico' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Novo médico' }));
     await user.type(dialog.getByLabelText(NAME_LABEL), 'Dr. Novo');
-    await user.type(dialog.getByLabelText(/^CRM/), '54321');
-    await user.selectOptions(dialog.getByLabelText('UF do CRM'), 'PR');
+    // Conselho (D-344): nutricionista tem CRN.
+    expect(dialog.getByLabelText('Conselho')).toHaveValue('CRM');
+    await user.selectOptions(dialog.getByLabelText('Conselho'), 'CRN');
+    await user.type(dialog.getByLabelText(/^Número do conselho/), '54321');
+    await user.selectOptions(dialog.getByLabelText('UF do conselho'), 'PR');
     await waitFor(() => expect(dialog.getByRole('option', { name: 'Pediatria' })).toBeInTheDocument());
     // Inativa não é oferecida para cadastro novo.
     expect(dialog.queryByRole('option', { name: /Antiga/ })).not.toBeInTheDocument();
@@ -212,6 +215,7 @@ describe('Doctors (/visitation/doctors)', () => {
     await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
     expect(createMock).toHaveBeenCalledWith({
       name: 'Dr. Novo',
+      council: 'CRN',
       crm: '54321',
       crmUf: 'PR',
       specialtyId: 'sp-ped',
@@ -257,10 +261,10 @@ describe('Doctors (/visitation/doctors)', () => {
     await user.click(screen.getByRole('button', { name: '+ Novo médico' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Novo médico' }));
     await user.type(dialog.getByLabelText(NAME_LABEL), 'Dr. Sem UF');
-    await user.type(dialog.getByLabelText(/^CRM/), '111');
+    await user.type(dialog.getByLabelText(/^Número do conselho/), '111');
     await user.click(dialog.getByRole('button', { name: 'Cadastrar' }));
 
-    expect(await dialog.findByText('Informe a UF do CRM')).toBeInTheDocument();
+    expect(await dialog.findByText('Informe a UF do conselho')).toBeInTheDocument();
     expect(createMock).not.toHaveBeenCalled();
   });
 
@@ -320,8 +324,8 @@ describe('Doctors (/visitation/doctors)', () => {
     await user.click(screen.getByRole('button', { name: '+ Novo médico' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Novo médico' }));
     await user.type(dialog.getByLabelText(NAME_LABEL), 'Dr. Repetido');
-    await user.type(dialog.getByLabelText(/^CRM/), '12.345');
-    await user.selectOptions(dialog.getByLabelText('UF do CRM'), 'SC');
+    await user.type(dialog.getByLabelText(/^Número do conselho/), '12.345');
+    await user.selectOptions(dialog.getByLabelText('UF do conselho'), 'SC');
     // Responsável é obrigatório no cadastro (D-329).
     await waitFor(() => expect(dialog.getByRole('option', { name: 'Ana Gestora' })).toBeInTheDocument());
     await user.selectOptions(dialog.getByLabelText('Responsável pela carteira'), 'u-ana');
@@ -329,7 +333,7 @@ describe('Doctors (/visitation/doctors)', () => {
 
     expect(
       await dialog.findByText(
-        'CRM já cadastrado para Dra. Júlia Costa (inativo). Reative o cadastro em vez de criar outro.',
+        'Número já cadastrado para Dra. Júlia Costa (inativo). Reative o cadastro em vez de criar outro.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Novo médico' })).toBeInTheDocument();
@@ -344,7 +348,7 @@ describe('Doctors (/visitation/doctors)', () => {
     await user.click(table().getByRole('button', { name: 'Editar' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Editar médico' }));
     expect(dialog.getByLabelText(NAME_LABEL)).toHaveValue('Dra. Júlia Costa');
-    expect(dialog.getByLabelText('UF do CRM')).toHaveValue('SC');
+    expect(dialog.getByLabelText('UF do conselho')).toHaveValue('SC');
 
     expect(dialog.getByLabelText('Nome da secretária')).toHaveValue('Marta');
     expect(dialog.getByLabelText('Observação de horário')).toHaveValue('Terças à tarde');
@@ -499,7 +503,7 @@ describe('Doctors (/visitation/doctors)', () => {
         secretaryPhone: '48 98888-7777',
       }),
     );
-  });
+  }, 15_000); // digita o formulário quase inteiro: ~4 s numa máquina folgada, estoura os 5 s sob carga
 
   it('CEP com 8 dígitos preenche pelo ViaCEP só os campos vazios', async () => {
     const user = userEvent.setup({ delay: null });

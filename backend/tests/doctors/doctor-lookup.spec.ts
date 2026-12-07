@@ -66,7 +66,7 @@ describe('GET /doctors/lookup', () => {
     expect(res.status).toBe(200);
     const body = res.body as DoctorLookupResponse;
     expect(body.doctors).toEqual([
-      { id: julia.id, name: 'Dra. Júlia Costa', crm: '12345', crmUf: 'SC', specialty: null },
+      { id: julia.id, name: 'Dra. Júlia Costa', council: 'CRM', crm: '12345', crmUf: 'SC', specialty: null },
     ]);
   });
 

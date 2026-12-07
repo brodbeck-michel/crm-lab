@@ -241,7 +241,7 @@ describe('DoctorProfile (/visitation/doctors/:id)', () => {
     renderPage();
 
     const section = await screen.findByRole('region', { name: 'Faturamento (LIS)' });
-    expect(within(section).getByText(/ligado ao médico pelo CRM \+ UF/)).toBeInTheDocument();
+    expect(within(section).getByText(/ligado ao médico pelo conselho, número e UF/)).toBeInTheDocument();
     expect(within(section).getByRole('button', { name: 'Editar' })).toBeInTheDocument();
   });
 

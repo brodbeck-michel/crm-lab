@@ -2799,6 +2799,35 @@ As duas tabelas têm a policy padrão de RLS (`*_tenant_isolation`) na mesma mig
 fim da carga), `requisitions_last_run_at`, `requisitions_last_success_at` (`TIMESTAMP`) e
 `requisitions_last_error` (`TEXT`). A carga terminou quando `requisitions_watermark` não é `NULL`.
 
+### 55. Conselho do médico e carga dos solicitantes particulares (migrações 077–078 — CRMLAB-211, D-344)
+Dono: `DoctorService` (escrita) e `lis-doctor-revenue` (vínculo com o LIS). A **077** é só DDL; a
+**078** é só dado, idempotente.
+
+```sql
+-- 077
+ALTER TABLE doctors ADD COLUMN council VARCHAR(10);
+UPDATE doctors SET council = 'CRM' WHERE crm IS NOT NULL;
+ALTER TABLE doctors
+  ADD CONSTRAINT doctors_council_check
+    CHECK (council IS NULL OR council IN ('CRM', 'CRN', 'CRO', 'CRBM', 'OUTRO')),
+  ADD CONSTRAINT doctors_council_with_number_check
+    CHECK ((crm IS NULL) = (council IS NULL));
+DROP INDEX uq_doctors_tenant_crm;
+CREATE UNIQUE INDEX uq_doctors_tenant_crm
+  ON doctors(tenant_id, council, crm, crm_uf)
+  WHERE crm IS NOT NULL;
+```
+
+- **`crm`/`crm_uf` mantêm o nome:** passam a ser o número e a UF do conselho em `council`.
+- **Vínculo com `lis_requisitions`/`lis_budgets`:** conselho do LIS `NULL` → `CRM`; `CRM`, `CRN`,
+  `CRO`, `CRBM` → ele mesmo; outro → `OUTRO`; igual a `doctors.council` (D-344 item 3).
+- **078 (dados, idempotente):** semeia a especialidade **Nutricionista** em todo tenant e cria um
+  médico por (conselho normalizado, número, UF) das requisições **particulares**
+  (`upper(btrim(insurance_type)) = 'PARTICULAR'`) com médico identificado (3 a 10 dígitos, UF válida)
+  e nome. Nome da requisição mais recente; sem especialidade, sem responsável, `created_by` nulo,
+  `notes` "Importado das requisições particulares do Bitlab (CRMLAB-211)". `ON CONFLICT` no índice
+  único: quem já existe não muda. Testada em `tests/db/migration-078-doctor-particular-load.spec.ts`.
+
 ## Row-Level Security (RLS) — implementado em `002_row_level_security.sql`
 
 O isolamento multitenant não é convenção: é imposto pelo banco. O backend conecta com o papel

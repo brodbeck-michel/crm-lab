@@ -855,7 +855,8 @@ continuam só com `lis_budgets` (§11.1–§11.12). Misturar as fontes ali faria
 - **Uma linha por requisição:** não há dedupe. A requisição alterada substitui a gravada, e a
   excluída no Bitlab é apagada.
 - **Médico:** identificado, coringa (`no-doctor`, CRM com menos de 3 dígitos) e sem médico
-  (`null`), como D-336 item 2. O vínculo com `doctors` é por CRM + UF, conselho `CRM` ou vazio.
+  (`null`), como D-336 item 2. O vínculo com `doctors` é por conselho + número + UF; conselho vazio no LIS conta como
+  `CRM` e um fora da lista como `OUTRO` (D-344).
 - **Curva ABC:** a base é o valor da requisição dos últimos 12 meses (D-338 item 4).
 
 ---
@@ -879,8 +880,11 @@ agenda de visitas que vem depois.
   obrigatória** e tem de ser uma das 27 (maiúscula). Normalização única em
   `shared/types/doctor.types.ts` (`normalizeCrm`, `normalizeUf`, `BRAZIL_UFS`): tela e servidor usam
   a mesma.
-- **Unicidade:** quando preenchido, **(laboratório, CRM, UF) é único**, contando médico ativo e
-  inativo. Duplicidade → `409 DOCTOR_CRM_ALREADY_EXISTS` com o médico que já usa o número (a tela
+- **Conselho (CRMLAB-211, D-344):** o número é de um conselho — **CRM, CRN, CRO, CRBM ou Outro**.
+  Com número, o conselho é obrigatório (sem ele, a API assume CRM); sem número, não há conselho.
+  O vínculo com as requisições do Bitlab respeita o conselho (CRN 1234/SC não é o CRM 1234/SC).
+- **Unicidade:** quando preenchido, **(laboratório, conselho, número, UF) é único**, contando médico
+  ativo e inativo. Duplicidade → `409 DOCTOR_CRM_ALREADY_EXISTS` com o médico que já usa o número (a tela
   diz o nome e, se estiver inativo, manda reativar). Mesmo CRM em outra UF ou em outro laboratório
   pode. Vários médicos sem CRM podem.
 - **Responsável pela carteira:** usuário **ativo** do **mesmo** laboratório com perfil
@@ -902,6 +906,9 @@ agenda de visitas que vem depois.
 - **Inativar, nunca apagar.** Inativar/reativar é idempotente (repetir não grava outro audit).
 - **Auditoria:** `create_doctor`, `update_doctor` (só os campos que mudaram, com antes e depois),
   `inactivate_doctor`, `reactivate_doctor` — `entityType: "doctor"`.
+- **Carga dos particulares (CRMLAB-211, D-344):** uma vez só (migração 078), entraram no cadastro os
+  médicos das requisições **particulares** do Bitlab, sem especialidade e sem responsável (aparecem
+  em "Sem responsável"). Médico novo depois disso continua sendo cadastrado à mão.
 - **Proposta não muda:** `proposals.requestingDoctor` continua texto livre. Ligar a proposta ao
   cadastro fica para outro card, se for pedido. *(Feito no CRMLAB-188 — §12b.)*
 

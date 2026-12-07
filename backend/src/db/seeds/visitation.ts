@@ -66,8 +66,8 @@ async function insertDoctor(
 ): Promise<void> {
   await tx.query(
     `INSERT INTO doctors (id, tenant_id, name, crm, crm_uf, specialty, clinic, responsible_user_id,
-                          created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)`,
+                          created_at, updated_at, council)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10)`,
     [
       input.id,
       input.tenantId,
@@ -78,6 +78,7 @@ async function insertDoctor(
       input.clinic,
       input.responsibleId,
       input.createdAt.toISOString(),
+      input.crm !== null ? 'CRM' : null,
     ],
   );
 }

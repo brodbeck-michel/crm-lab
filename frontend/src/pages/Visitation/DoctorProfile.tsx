@@ -97,7 +97,7 @@ export default function DoctorProfile() {
   }
 
   const doctor = doctorQuery.data;
-  const subtitle = [doctor.crm ? `CRM ${crmLabel(doctor)}` : null, doctor.specialty].filter(Boolean).join(' · ');
+  const subtitle = [doctor.crm ? crmLabel(doctor) : null, doctor.specialty].filter(Boolean).join(' · ');
 
   return (
     <PageContainer>
@@ -145,7 +145,7 @@ function DoctorRevenueSection({ doctorId, onEdit }: { doctorId: string; onEdit: 
         <h2 className="m-0 mb-md font-heading text-label font-semibold text-text">Faturamento (LIS)</h2>
         <div className="flex flex-wrap items-center justify-between gap-md">
           <p className="m-0 text-caption text-neutral-600">
-            Sem CRM e UF no cadastro: o faturamento do LIS é ligado ao médico pelo CRM + UF.
+            Sem número e UF do conselho no cadastro: o faturamento do LIS é ligado ao médico pelo conselho, número e UF.
           </p>
           <Button variant="secondary" size="sm" onClick={onEdit}>
             Editar

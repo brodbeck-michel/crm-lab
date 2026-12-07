@@ -1,3 +1,4 @@
+import { formatDoctorRegistration } from '@crm-lab/shared';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { doctorsApi } from '@/api/doctors';
@@ -90,7 +91,7 @@ export function DoctorPicker({ value, onChange }: DoctorPickerProps) {
                     {doctor.crm && (
                       <span className="text-neutral-600">
                         {' '}
-                        · CRM {doctor.crm}/{doctor.crmUf ?? ''}
+                        · {formatDoctorRegistration(doctor.council, doctor.crm, doctor.crmUf)}
                       </span>
                     )}
                   </button>

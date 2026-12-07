@@ -11,7 +11,8 @@
  *  - recebido = pagamentos `ativo` do paciente, pela data do pagamento;
  *  - identificado = CRM com `LIS_DOCTOR_MIN_CRM_DIGITS`+ dígitos e UF; abaixo disso é o coringa
  *    do Bitlab (CRM `1`), uma linha só `no-doctor`; sem campo de médico nenhum = `null`;
- *  - vínculo com `doctors` = identificado, CRM + UF, conselho `CRM` ou vazio.
+ *  - vínculo com `doctors` = identificado, conselho + número + UF; conselho do LIS vazio conta como
+ *    `CRM` e fora da lista como `OUTRO` (D-344 item 3, `lisCouncilSql`).
  */
 import { LIS_DOCTOR_MIN_CRM_DIGITS, LIS_DOCTOR_NO_DOCTOR_KEY } from '@crm-lab/shared';
 import type { DbTx } from '../db/types.js';
@@ -23,9 +24,19 @@ const IDENTIFIED = `(r.requesting_doctor_crm IS NOT NULL
    AND length(r.requesting_doctor_crm) >= ${LIS_DOCTOR_MIN_CRM_DIGITS}
    AND r.requesting_doctor_uf IS NOT NULL)`;
 
-/** Condição de "esta requisição (`r`) é deste cadastro (`d`)" (D-335 item 5). */
+/**
+ * Conselho do LIS lido como conselho do cadastro (D-344 item 3): vazio → `CRM`; `CRM`/`CRN`/`CRO`/
+ * `CRBM` → ele mesmo; outro → `OUTRO`. Espelha `lisCouncilToDoctorCouncil` (shared) e a 078.
+ */
+export function lisCouncilSql(column: string): string {
+  return `(CASE WHEN NULLIF(btrim(${column}), '') IS NULL THEN 'CRM'
+                WHEN upper(btrim(${column})) IN ('CRM', 'CRN', 'CRO', 'CRBM') THEN upper(btrim(${column}))
+                ELSE 'OUTRO' END)`;
+}
+
+/** Condição de "esta requisição (`r`) é deste cadastro (`d`)" (D-335 item 5, D-344 item 3). */
 export const DOCTOR_MATCH = `${IDENTIFIED} AND r.requesting_doctor_crm = d.crm AND r.requesting_doctor_uf = d.crm_uf
-                             AND (r.requesting_doctor_council IS NULL OR r.requesting_doctor_council = 'CRM')`;
+                             AND ${lisCouncilSql('r.requesting_doctor_council')} = d.council`;
 
 export interface DoctorRevenueRowDb {
   doctorKey: string | null;
@@ -131,7 +142,7 @@ export async function getDoctorRevenue(
        FROM grouped g
        LEFT JOIN doctors d
          ON g.identified AND d.tenant_id = $1 AND d.crm = g.crm AND d.crm_uf = g.uf
-        AND (g.council IS NULL OR g.council = 'CRM')
+        AND ${lisCouncilSql('g.council')} = d.council
        LEFT JOIN users u ON u.id = d.responsible_user_id AND u.tenant_id = $1
        ${responsibleSql}
       ORDER BY g.requisition_value DESC, g.paid_value DESC, g.name ASC NULLS LAST`,

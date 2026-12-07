@@ -80,11 +80,12 @@ async function doctor(
   name: string,
   crm: string | null,
   responsibleId: string | null = null,
+  council = 'CRM',
 ): Promise<string> {
   const result = await db.withoutTenant((tx) =>
     tx.query<{ id: string }>(
-      `INSERT INTO doctors (tenant_id, name, crm, crm_uf, responsible_user_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [tenantId, name, crm, crm === null ? null : 'SC', responsibleId],
+      `INSERT INTO doctors (tenant_id, name, council, crm, crm_uf, responsible_user_id) VALUES ($1, $2, $6, $3, $4, $5) RETURNING id`,
+      [tenantId, name, crm, crm === null ? null : 'SC', responsibleId, crm === null ? null : council],
     ),
   );
   return result.rows[0]?.id as string;
@@ -236,6 +237,22 @@ describe('GET /doctors/:id/revenue', () => {
     const other = await app.agent.get(`/api/v1/doctors/${anaId}/revenue`).set(app.auth(repA2));
     expect(other.status).toBe(404);
     expect((other.body as ApiErrorBody).error.code).toBe('NOT_FOUND');
+  });
+
+  it('conselho (D-344): CRN casa com CRN; conselho estranho do LIS casa com OUTRO; vazio é CRM', async () => {
+    const nutriId = await doctor(tenantA.id, 'Nutri Bia', '12345', repA.id, 'CRN');
+    const outroId = await doctor(tenantA.id, 'Fisio', '12345', repA.id, 'OUTRO');
+    const anaId = await doctor(tenantA.id, 'Ana', '12345', repA.id, 'CRM');
+    await requisition(tenantA.id, { number: '01-1', requestedOn: daysAgo(3), patientValue: 10, doctor: { name: 'Nutri', council: 'CRN' } });
+    await requisition(tenantA.id, { number: '01-2', requestedOn: daysAgo(3), patientValue: 20, doctor: { name: 'Fisio', council: 'CREFITO' } });
+    await requisition(tenantA.id, { number: '01-3', requestedOn: daysAgo(3), patientValue: 40, doctor: { name: 'Ana', council: null } });
+
+    const value = async (id: string): Promise<number> =>
+      ((await app.agent.get(`/api/v1/doctors/${id}/revenue`).set(app.auth(managerA)).expect(200)).body as DoctorRevenue)
+        .requisitionValue;
+    expect(await value(nutriId)).toBe(10);
+    expect(await value(outroId)).toBe(20);
+    expect(await value(anaId)).toBe(40);
   });
 
   it('médico sem CRM: matched false e zeros; de outro tenant -> 404', async () => {

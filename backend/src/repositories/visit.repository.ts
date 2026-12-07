@@ -16,10 +16,11 @@ import type {
   VisitStatus,
   VisitType,
 } from '@crm-lab/shared';
+import { toDoctorCouncil } from '@crm-lab/shared';
 import type { DbClient, DbTx } from '../db/types.js';
 
 /** `LEFT JOIN users` para os nomes; o medico e obrigatorio (JOIN). */
-const COLUMNS = `v.id, v.doctor_id, d.name AS doctor_name, d.crm AS doctor_crm, d.crm_uf AS doctor_crm_uf,
+const COLUMNS = `v.id, v.doctor_id, d.name AS doctor_name, d.council AS doctor_council, d.crm AS doctor_crm, d.crm_uf AS doctor_crm_uf,
   d.specialty AS doctor_specialty, d.clinic AS doctor_clinic, d.is_active AS doctor_is_active,
   v.responsible_user_id, ru.name AS responsible_name,
   v.scheduled_at, v.type, v.purpose_id, vp.name AS purpose_name, vp.color AS purpose_color,
@@ -49,6 +50,7 @@ interface VisitRow {
   id: string;
   doctor_id: string;
   doctor_name: string;
+  doctor_council: string | null;
   doctor_crm: string | null;
   doctor_crm_uf: string | null;
   doctor_specialty: string | null;
@@ -125,6 +127,7 @@ export function toVisit(row: VisitRow): Visit {
     doctor: {
       id: row.doctor_id,
       name: row.doctor_name,
+      council: toDoctorCouncil(row.doctor_council),
       crm: row.doctor_crm,
       crmUf: row.doctor_crm_uf,
       specialty: row.doctor_specialty,

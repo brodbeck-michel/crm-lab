@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-04 (CRMLAB-210: rota da Busca Ativa liberada para a atendente)
+**Última atualização:** 2026-12-04 (CRMLAB-211: conselho no cadastro do médico + carga dos particulares)
 
 ---
 
@@ -4566,6 +4566,22 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### 🔄 CRMLAB-211 — Conselho no cadastro do médico + carga dos solicitantes particulares (2026-12-04, aguardando validação)
+
+Branch `feature/CRMLAB-211-carga-medicos-particular` (D-344). Pedido da Thaisy (Santé): puxar para o
+cadastro os médicos das requisições particulares e poder cadastrar nutricionista (CRN).
+- **Conselho:** `doctors.council` (CRM, CRN, CRO, CRBM, OUTRO), só com número; unicidade
+  (laboratório, conselho, número, UF). Migração **077**. API: `council` em `Doctor`, no lookup, na
+  visita e no relatório de esquecidos; 409 com `council`. O vínculo com o LIS (relatório por médico,
+  ficha e curva ABC) passa a comparar o conselho (`lisCouncilSql`).
+- **Carga única (migração 078):** um médico por conselho/número/UF das `lis_requisitions` com
+  `insurance_type = Particular` e médico identificado; sem especialidade e sem responsável (caem em
+  "Sem responsável"). Semeia a especialidade **Nutricionista** em todo laboratório.
+- **Frontend:** `Select` "Conselho" no `DoctorModal`; "CRN 1234/SC" na lista, ficha, carteiras, agenda,
+  busca da proposta e CSV do relatório.
+- **Testes:** `migration-078-doctor-particular-load.spec.ts` (4); `doctors.spec.ts` +1 (conselho);
+  `lis-doctor-revenue.spec.ts` +1 (CRN/OUTRO/vazio); `Doctors.spec.tsx` cobre o select.
 
 ### 🔄 CRMLAB-210 — Busca Ativa aparece no menu da atendente mas não abre (2026-12-04, hotfix)
 

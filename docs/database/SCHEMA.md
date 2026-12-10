@@ -2828,6 +2828,20 @@ CREATE UNIQUE INDEX uq_doctors_tenant_crm
   `notes` "Importado das requisições particulares do Bitlab (CRMLAB-211)". `ON CONFLICT` no índice
   único: quem já existe não muda. Testada em `tests/db/migration-078-doctor-particular-load.spec.ts`.
 
+### 56. Marca de mensagem de busca ativa na proposta (migração 079 — CRMLAB-213, D-345)
+Dono: `ActiveSearchMessageService`. Só DDL, idempotente.
+
+```sql
+ALTER TABLE proposals
+  ADD COLUMN active_search_message_at TIMESTAMPTZ NULL,
+  ADD COLUMN active_search_message_by UUID NULL REFERENCES users(id) ON DELETE SET NULL;
+```
+
+- Guarda **só o último** envio da mensagem de busca ativa (D-345 item 4): reenvio sobrescreve.
+  O histórico completo está nas mensagens da conversa e no audit `send_active_search_message`.
+- Gravadas juntas, só depois de o envio ser aceito; `NULL` = nunca enviada.
+- Nenhuma tabela nova: a RLS de `proposals` já cobre.
+
 ## Row-Level Security (RLS) — implementado em `002_row_level_security.sql`
 
 O isolamento multitenant não é convenção: é imposto pelo banco. O backend conecta com o papel
@@ -3292,4 +3306,5 @@ tabelas novas — com 2 tenants e controle positivo em cada asserção.
 - `docs/backend/MODELS.md` - Modelos TypeORM/Sequelize
 
 ---
+
 

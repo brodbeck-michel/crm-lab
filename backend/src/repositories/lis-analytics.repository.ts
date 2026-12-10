@@ -14,7 +14,13 @@
  * atualizado); só a de maior `paid_value` conta para qualquer KPI de
  * pagamento/Busca Ativa.
  */
-import type { LisBudget, LisBudgetAgeBand, PendingLisBudget } from '@crm-lab/shared';
+import type {
+  ActiveSearchWhatsAppBlocker,
+  LisBudget,
+  LisBudgetAgeBand,
+  PendingLisBudget,
+} from '@crm-lab/shared';
+import { normalizeBrazilianPhone } from '@crm-lab/shared';
 import type { DbTx } from '../db/types.js';
 import { toIso, toNumber } from './row-mappers.js';
 
@@ -551,6 +557,23 @@ interface PendingRow {
   issued_on: string | null;
   days_open: number | string;
   age_band: string;
+  proposal_id: string | null;
+  conversation_phone: string | null;
+  active_search_message_at: Date | string | null;
+  active_search_message_by_name: string | null;
+}
+
+function toIsoDateTime(value: Date | string): string {
+  return (value instanceof Date ? value : new Date(value)).toISOString();
+}
+
+/** D-345 item 2: sem proposta, ou proposta sem conversa / telefone que não é celular válido. */
+function whatsappBlockerOf(row: PendingRow): ActiveSearchWhatsAppBlocker | null {
+  if (row.proposal_id === null) return 'no_proposal';
+  if (row.conversation_phone === null || normalizeBrazilianPhone(row.conversation_phone) === null) {
+    return 'no_phone';
+  }
+  return null;
 }
 
 function toPendingBudget(row: PendingRow): PendingLisBudget {
@@ -567,6 +590,15 @@ function toPendingBudget(row: PendingRow): PendingLisBudget {
     issuedOn: row.issued_on,
     daysOpen: Number(row.days_open),
     ageBand: row.age_band as LisBudgetAgeBand,
+    proposalId: row.proposal_id,
+    whatsappBlocker: whatsappBlockerOf(row),
+    activeSearchMessage:
+      row.active_search_message_at === null
+        ? null
+        : {
+            sentAt: toIsoDateTime(row.active_search_message_at),
+            sentByName: row.active_search_message_by_name,
+          },
   };
 }
 
@@ -592,10 +624,10 @@ function pendingCte(filter: PendingFilter, params: unknown[]): string {
      SELECT DISTINCT ON (requisition_number)
             id, number, patient_name, principal_insurance_name, total_value,
             attendant_name, attendant_id, requisition_number, requisition_value,
-            issued_on, paid_value
+            issued_on, paid_value, proposal_id
        FROM lis_budgets
       WHERE ${where.join(' AND ')}
-      ORDER BY requisition_number, paid_value DESC
+      ORDER BY requisition_number, paid_value DESC, (proposal_id IS NULL)
    ),
    pending AS (
      SELECT *, (CURRENT_DATE - issued_on) AS days_open
@@ -626,14 +658,21 @@ export async function listPendingBudgets(
   const total = Number(counted.rows[0]?.total ?? 0);
 
   const offset = (criteria.page - 1) * criteria.limit;
+  // D-345: proposta vinculada, telefone da conversa dela e a marca do último envio.
   const paged = await tx.query<PendingRow>(
     `WITH ${cte}
-     SELECT id, number, patient_name, principal_insurance_name, total_value,
-            attendant_name, attendant_id, requisition_number, requisition_value,
-            to_char(issued_on, 'YYYY-MM-DD') AS issued_on, days_open, ${ageBandCase()} AS age_band
-       FROM pending
+     SELECT pd.id, pd.number, pd.patient_name, pd.principal_insurance_name, pd.total_value,
+            pd.attendant_name, pd.attendant_id, pd.requisition_number, pd.requisition_value,
+            to_char(pd.issued_on, 'YYYY-MM-DD') AS issued_on, pd.days_open,
+            ${ageBandCase('pd.days_open')} AS age_band,
+            p.id AS proposal_id, c.patient_phone AS conversation_phone,
+            p.active_search_message_at, u.name AS active_search_message_by_name
+       FROM pending pd
+       LEFT JOIN proposals p ON p.id = pd.proposal_id AND p.tenant_id = $1
+       LEFT JOIN conversations c ON c.id = p.conversation_id AND c.tenant_id = $1
+       LEFT JOIN users u ON u.id = p.active_search_message_by
        ${outerWhereSql}
-      ORDER BY days_open DESC, id ASC
+      ORDER BY pd.days_open DESC, pd.id ASC
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, criteria.limit, offset],
   );

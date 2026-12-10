@@ -180,6 +180,7 @@ describe('GET /whatsapp/templates', () => {
     const response = await app.agent.get('/api/v1/whatsapp/templates').set(app.auth(ana)).expect(200);
     expect(response.body.templates.map((t: { name: string }) => t.name)).toEqual([
       'lembrete_coleta',
+      'pesquisa_motivo_pre_cadastro',
       'retomar_atendimento',
     ]);
     expect(response.body.templates[0]).toMatchObject({

@@ -3071,6 +3071,44 @@ Audit `resend_proposal_message` (`newValues: { conversationId, messageId }`).
 `CONVERSATION_ARCHIVED`, `WHATSAPP_WINDOW_CLOSED` (409, D-310 — `details: { conversationId, lastPatientMessageAt, windowClosedAt }`; nada gravado), `CHANNEL_CLOUD_API_UNAVAILABLE` (503, D-308 — produção sem `WHATSAPP_API_URL`; nada gravado), `CHANNEL_CLOUD_API_NOT_CONFIGURED` (409, D-308 — `details: { missing }`;
 nada gravado), `MESSAGE_SEND_FAILED`.
 
+### POST /proposals/:id/active-search-message (CRMLAB-213, D-345)
+Ícone do WhatsApp da **Busca Ativa** (PAGES §16): manda ao paciente o modelo de busca ativa e marca
+a proposta como "mensagem enviada". Reenvio livre (cada chamada envia de novo e sobrescreve a marca).
+
+**Papéis:** `ACTIVE_SEARCH_ROLES` (attendant, manager, admin), qualquer proposta do laboratório
+(carteira inteira, D-343). Representante → `403`. `platform_operator` → `403`.
+
+**Request:** corpo vazio (`{}`). O servidor monta o modelo: `ACTIVE_SEARCH_TEMPLATE`
+(`pesquisa_motivo_pre_cadastro`, `pt_BR`) com `activeSearchTemplateVariables(<nome de quem envia>)`
+= `[primeiro nome]`. A tela mostra a mesma prévia com as mesmas funções de `@crm-lab/shared`.
+
+**Comportamento:**
+1. Proposta do tenant (outro tenant ou inexistente → `NOT_FOUND`, `resource: "proposal"`).
+2. Telefone = `conversations.patient_phone` da conversa da proposta. Sem conversa ou telefone
+   inválido → `CONFLICT` (409, `details.reason: "no_phone"`), nada enviado.
+3. Envia por `ConversationService.startWhatsApp` com `{ phone, template }` — **o mesmo** de
+   `POST /conversations/whatsapp`: todas as regras e erros de lá valem (reabre a encerrada, assume a
+   fila livre, recusa a de outra atendente, troca o canal para `whatsapp`, modelo conferido na lista
+   aprovada).
+4. Envio aceito → grava `active_search_message_at = now()` e `active_search_message_by` = quem
+   enviou, audit `send_active_search_message` (`entityType: "proposal"`,
+   `newValues: { conversationId, messageId }`). Envio recusado ou com falha → nada é marcado.
+
+**Response (201)** (`SendActiveSearchMessageResponse`):
+```json
+{
+  "conversationId": "uuid",
+  "message": { "...": "Message — o mesmo shape de POST /conversations/:id/messages" },
+  "activeSearchMessage": { "sentAt": "2026-12-09T18:20:00.000Z", "sentByName": "Thaisy Souza" }
+}
+```
+
+**Erros:** `NOT_FOUND` (404 — proposta; ou `resource: "whatsapp_template"`, modelo fora da lista
+aprovada), `CONFLICT` (409, `details.reason: "no_phone"`), `FORBIDDEN` (403), e os de
+`POST /conversations/whatsapp`: `CONVERSATION_ALREADY_ASSIGNED`, `WHATSAPP_WINDOW_CLOSED`,
+`FIRST_CONTACT_LIMIT_REACHED`, `CHANNEL_CLOUD_API_NOT_CONFIGURED`, `CHANNEL_CLOUD_API_UNAVAILABLE`,
+`VALIDATION_ERROR` (laboratório em `qr`), `MESSAGE_SEND_FAILED`.
+
 ### PATCH /proposals/:id/conversation (CRMLAB-58, D-202)
 Troca a conversa vinculada de um cartão `bitlab` já enviado e não fechado. Não envia mensagem.
 Papéis: dona, gestor ou admin.
@@ -5969,12 +6007,24 @@ com a mesma resolução das outras rotas do LIS (falta `endDate` → hoje; falta
       "requisitionValue": 452.30,
       "issuedOn": "2026-08-20",
       "daysOpen": 12,
-      "ageBand": "8-15"
+      "ageBand": "8-15",
+      "proposalId": "9b1e6f2a-3c4d-4e5f-8a7b-1c2d3e4f5a6b",
+      "whatsappBlocker": null,
+      "activeSearchMessage": { "sentAt": "2026-12-09T18:20:00.000Z", "sentByName": "Thaisy Souza" }
     }
   ],
   "pagination": { "page": 1, "limit": 20, "total": 34, "totalPages": 2 }
 }
 ```
+**Mensagem de busca ativa (CRMLAB-213, D-345):**
+- `proposalId`: proposta do CRM vinculada ao orçamento (`lis_budgets.proposal_id`), ou `null`. No
+  dedupe por requisição, entre linhas empatadas fica a que tem proposta.
+- `whatsappBlocker`: por que o ícone do WhatsApp fica desabilitado — `"no_proposal"` (sem proposta
+  vinculada), `"no_phone"` (proposta sem conversa, ou telefone da conversa que não passa em
+  `normalizeBrazilianPhone`) ou `null` (dá para enviar).
+- `activeSearchMessage`: o **último** envio (`proposals.active_search_message_at`/`_by`), com o
+  nome de quem enviou (`null` se o usuário foi apagado), ou `null` se nunca foi enviada.
+
 `daysOpen = CURRENT_DATE - issued_on`, calculado no SQL (mesma disciplina de tempo em UTC de
 D-021/D-078 — datas do LIS já são `DATE`, então não há fuso a considerar aqui). `ageBand` é
 `daysOpen` recortado nas 4 faixas de BUSINESS_RULES.md §11: `0-7`, `8-15`, `16-30`, `30+`.

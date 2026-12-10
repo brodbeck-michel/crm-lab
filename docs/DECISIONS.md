@@ -8182,3 +8182,37 @@ digitar centenas de médicos; o conselho evita juntar nutricionista e médico de
 `doctor.repository.ts`, `doctor.service.ts`, `doctor.routes.ts`, `lis-doctor-revenue.repository.ts`;
 frontend `DoctorModal.tsx` e onde o número aparece ("CRN 1234/SC"). SCHEMA §55, BUSINESS_RULES §12,
 API_CONTRACTS §13, API_ERRORS, PAGES §22.
+
+### D-345: Mensagem de busca ativa pelo WhatsApp a partir da Busca Ativa (CRMLAB-213)
+**Contexto:** a Busca Ativa (PAGES §16) lista as requisições sem pagamento, mas a equipe não tinha
+como chamar o paciente dali nem como saber se alguém já tinha chamado.
+**Decisão:** (dono do produto, 09/12/2026)
+1. Cada linha da Busca Ativa ganha um **ícone do WhatsApp**. O clique abre uma **prévia** do texto;
+   confirmada, a mensagem sai **na hora**, pelo modelo aprovado da Meta
+   **`pesquisa_motivo_pre_cadastro`** (`pt_BR`), com `{{1}}` = **primeiro nome de quem envia**
+   (`ACTIVE_SEARCH_TEMPLATE` e `activeSearchTemplateVariables` em `@crm-lab/shared`). O texto do
+   modelo traz "Hoje fazem 15 dias" fixo; o dono do produto aceitou usar assim em qualquer faixa.
+2. **Telefone:** o da conversa vinculada à proposta do orçamento (`lis_budgets.proposal_id` →
+   `proposals.conversation_id` → `conversations.patient_phone`). Linha sem proposta, proposta sem
+   conversa ou telefone que não passa em `normalizeBrazilianPhone` → **ícone desabilitado com dica**
+   do motivo. Modelo fora da lista aprovada do laboratório (ainda em análise, recusado, laboratório
+   em QR) → ícone desabilitado com a dica "modelo ainda não aprovado".
+3. O envio usa o **mesmo caminho da Nova conversa** (`ConversationService.startWhatsApp` por
+   telefone, D-175): reaproveita a conversa do número, reabre a encerrada para quem enviou, assume a
+   da fila livre e recusa a ativa de outra atendente (`CONVERSATION_ALREADY_ASSIGNED`). Efeito: o
+   primeiro envio deixa a conversa com quem enviou; daí em diante só ela, o gestor e o admin
+   reenviam (a outra atendente vê com quem está).
+4. **Marca "mensagem enviada" fica na proposta do CRM** (`proposals.active_search_message_at` e
+   `active_search_message_by`, só o **último** envio). Gravada só quando o envio é aceito; falha do
+   canal não marca. Audit `send_active_search_message`.
+5. **Reenvio livre**, sem bloqueio nem contador. **Sem filtro** "contatado / não contatado".
+6. **Quem pode:** todo papel da Busca Ativa (`ACTIVE_SEARCH_ROLES`: attendant, manager, admin), para
+   qualquer linha do laboratório — a mesma carteira inteira da D-343.
+**Motivo:** a cobrança é feita da própria fila; a marca evita duas atendentes chamarem o mesmo
+paciente sem saber.
+**Impacto:** migração 079; `shared/types/lis.types.ts` e `shared/constants`;
+`lis-analytics.repository.ts` (campos novos no `/pending`); `active-search-message.service.ts` e
+`proposal.routes.ts` (`POST /proposals/:id/active-search-message`); frontend `ActiveSearch.tsx`.
+O driver mock da Cloud API (`MOCK_META_TEMPLATES`: dev, testes e hml com
+`WHATSAPP_CLOUD_API_MOCK=true`) passa a listar o modelo, para validar a tela sem a Meta.
+SCHEMA §56, API_CONTRACTS §3 e §10.2, PAGES §16, BUSINESS_RULES §11.14.

@@ -8,6 +8,7 @@
  * um segundo `lis*.types.ts`.
  */
 import type { IsoDate, IsoDateTime, PaginationMeta, PaginationQuery } from './api.types.js';
+import type { Message } from './conversation.types.js';
 
 // ---------------------------------------------------------------------------
 // LIS Imports (API_CONTRACTS.md §10.1)
@@ -395,6 +396,44 @@ export interface PendingLisBudget {
   issuedOn: IsoDate | null;
   daysOpen: number;
   ageBand: LisBudgetAgeBand;
+  /** Proposta do CRM vinculada (`lis_budgets.proposal_id`) — CRMLAB-213, D-345. */
+  proposalId: string | null;
+  /** Por que o ícone do WhatsApp fica desabilitado; `null` = dá para enviar. */
+  whatsappBlocker: ActiveSearchWhatsAppBlocker | null;
+  /** Último envio da mensagem de busca ativa; `null` = nunca enviada. */
+  activeSearchMessage: ActiveSearchMessageMark | null;
+}
+
+// ---------------------------------------------------------------------------
+// Mensagem de busca ativa (CRMLAB-213, D-345 — API_CONTRACTS §3 e §10.2)
+// ---------------------------------------------------------------------------
+
+/** `no_proposal`: orçamento sem proposta; `no_phone`: proposta sem conversa ou telefone inválido. */
+export type ActiveSearchWhatsAppBlocker = 'no_proposal' | 'no_phone';
+
+export interface ActiveSearchMessageMark {
+  sentAt: IsoDateTime;
+  /** `null` quando o usuário que enviou foi apagado. */
+  sentByName: string | null;
+}
+
+/** Modelo aprovado da Meta que a Busca Ativa envia (D-345 item 1). */
+export const ACTIVE_SEARCH_TEMPLATE = {
+  name: 'pesquisa_motivo_pre_cadastro',
+  language: 'pt_BR',
+} as const;
+
+/** `{{1}}` = primeiro nome de quem envia. Servidor e prévia da tela usam esta mesma função. */
+export function activeSearchTemplateVariables(senderName: string): string[] {
+  const trimmed = senderName.trim();
+  const first = trimmed.split(/\s+/)[0] ?? '';
+  return [first.length > 0 ? first : trimmed];
+}
+
+export interface SendActiveSearchMessageResponse {
+  conversationId: string;
+  message: Message;
+  activeSearchMessage: ActiveSearchMessageMark;
 }
 
 export interface ListPendingLisBudgetsQuery extends PaginationQuery {

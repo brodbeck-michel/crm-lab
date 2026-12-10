@@ -59,6 +59,7 @@ A seção `/patients` **não introduz código novo**: o catálogo acima já cobr
 | `CONFLICT` | 409 | `PATCH /patients/:id` em paciente já anonimizado (D-063) | `{ reason: "patient_anonymized" }` |
 | `CONFLICT` | 409 | `POST /conversations/:id/messages` e `/attachments` em conversa `direct`/`web`/`sms` que já recebeu mensagem do paciente pelo WhatsApp (D-320) — nada é gravado; a tela explica e manda usar "Nova conversa" | `{ reason: "channel_not_whatsapp", channel }` |
 | `CONFLICT` | 409 | `POST /patients` com telefone já cadastrado, inclusive com/sem o nono dígito (D-287) | `{ reason: "phone_already_in_use", patientId? }` |
+| `CONFLICT` | 409 | `POST /proposals/:id/active-search-message` em proposta sem conversa vinculada, ou com telefone da conversa inválido (D-345) — nada é enviado | `{ reason: "no_phone" }` |
 | `FORBIDDEN` | 403 | `/export` e `/anonymize` pedidos por não-admin | `{ requiredRoles: ["admin"] }` |
 | `VALIDATION_ERROR` | 400 | CPF com DV inválido, `birthDate` futura, `phone` no corpo do PATCH | `{ fields }` |
 

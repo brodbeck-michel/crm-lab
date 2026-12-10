@@ -1623,6 +1623,27 @@ Fila de cobrança: orçamentos com requisição emitida mas **sem pagamento rece
 - Vazio: "Nenhum orçamento em aberto" — estado bom (fila zerada), tela mostra com tom positivo,
   não como ausência de dado.
 
+##### Mensagem de busca ativa pelo WhatsApp (CRMLAB-213, D-345)
+
+- Última coluna, **"WhatsApp"**: botão-ícone (`MessageCircle`, `aria-label` "Enviar mensagem de
+  busca ativa para <paciente>"). Abaixo dele, quando já houve envio, a marca **"Enviada
+  dd/mm/aaaa hh:mm · <primeiro nome>"** (`activeSearchMessage`; tom positivo, texto — nunca só cor).
+- **Desabilitado com `Tooltip`** do motivo: `whatsappBlocker: "no_proposal"` → "Orçamento sem
+  proposta no CRM"; `"no_phone"` → "Proposta sem conversa de WhatsApp vinculada"; modelo
+  `ACTIVE_SEARCH_TEMPLATE` fora de `GET /whatsapp/templates` → "Modelo de mensagem ainda não
+  aprovado pela Meta". A lista de modelos é lida uma vez pela tela (`useWhatsAppTemplates`).
+- Clique → `Modal` "Enviar mensagem de busca ativa": paciente, nº do orçamento e a **prévia** do
+  texto exatamente como sai (`previewTemplate(body, activeSearchTemplateVariables(<nome do usuário
+  logado>))`, quebras de linha preservadas); aviso "Já enviada em … por …" quando houver marca.
+  Botões "Cancelar" e "Enviar" (desabilitado enquanto envia).
+- Enviar → `POST /proposals/:id/active-search-message`. Sucesso: toast "Mensagem enviada.", fecha
+  e recarrega a fila (a marca aparece). Erro: o modal fica aberto com o aviso em texto, com as
+  mesmas mensagens da Nova conversa para os códigos do WhatsApp (`CONVERSATION_ALREADY_ASSIGNED`
+  diz com quem está; modelo fora da lista recarrega os modelos); `CONFLICT` `no_phone` →
+  "Proposta sem conversa de WhatsApp vinculada".
+- Reenviar é o mesmo clique (sem bloqueio). **Sem filtro** de contatado.
+- O PDF da Busca Ativa **não** muda.
+
 ##### PDF de Busca Ativa
 
 `generateActiveSearchPdf` (`lib/pdf/active-search.ts`), **paisagem** — ao contrário dos outros

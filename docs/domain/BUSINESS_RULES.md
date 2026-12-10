@@ -861,6 +861,14 @@ continuam só com `lis_budgets` (§11.1–§11.12). Misturar as fontes ali faria
 
 ---
 
+### 11.14 Mensagem de busca ativa (CRMLAB-213, D-345)
+Da Busca Ativa, qualquer papel da tela (attendant, manager, admin) manda ao paciente o modelo
+aprovado **`pesquisa_motivo_pre_cadastro`** com `{{1}}` = primeiro nome de quem envia, para o
+telefone da **conversa vinculada à proposta** do orçamento. Sem proposta, sem conversa ou com
+telefone inválido, não envia. O envio segue as regras da Nova conversa (D-175, D-309, D-310). A
+proposta guarda **só o último** envio (quando e quem); reenviar é livre. Nada no funil muda:
+estágio, responsável e `sentAt` da proposta ficam como estão.
+
 ## 12. Visitação Médica — cadastro de médicos (CRMLAB-86, D-255)
 
 Primeiro card do épico CRMLAB-85. O médico solicitante vira cadastro do laboratório, base da

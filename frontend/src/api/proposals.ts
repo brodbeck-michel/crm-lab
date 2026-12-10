@@ -9,6 +9,7 @@ import type {
   ResendProposalMessageRequest,
   ResolveProposalReminderRequest,
   ScheduleProposalReminderRequest,
+  SendActiveSearchMessageResponse,
   SendProposalRequest,
   UpdateProposalConversationRequest,
   UpdateProposalResponsibleRequest,
@@ -77,6 +78,10 @@ export const proposalsApi = {
   /** CRMLAB-58/D-202 — manda de novo pela conversa vinculada, sem mudar o estágio. */
   resend: (id: string, body: ResendProposalMessageRequest) =>
     http.post<Message>(`/proposals/${id}/resend`, body),
+
+  /** Mensagem de busca ativa pelo WhatsApp (CRMLAB-213, D-345) — o servidor monta o modelo. */
+  activeSearchMessage: (id: string) =>
+    http.post<SendActiveSearchMessageResponse>(`/proposals/${id}/active-search-message`, {}),
 
   /** CRMLAB-58/D-202 — troca a conversa vinculada; não envia nada. */
   updateConversation: (id: string, body: UpdateProposalConversationRequest) =>

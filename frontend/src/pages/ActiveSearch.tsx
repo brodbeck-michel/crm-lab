@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { MessageCircle } from 'lucide-react';
 import type { LisBudgetAgeBand, PendingLisBudget } from '@crm-lab/shared';
-import { LIS_BUDGET_AGE_BANDS } from '@crm-lab/shared';
+import { ACTIVE_SEARCH_TEMPLATE, LIS_BUDGET_AGE_BANDS } from '@crm-lab/shared';
+import { useWhatsAppTemplates } from '@/api';
 import {
   fetchAllPendingLisBudgets,
   useLisBudgetsFilters,
@@ -10,12 +12,18 @@ import {
 import { useAuthStore } from '@/stores/auth.store';
 import { useUIStore } from '@/stores/ui.store';
 import { PageContainer, PageHeader } from '@/components/layout';
-import { Button, Select, useToast } from '@/components/ui';
+import { Button, Select, Tooltip, useToast } from '@/components/ui';
 import { DataTable, MoneyDisplay, Pagination } from '@/components/shared';
 import type { DataTableColumn } from '@/components/shared';
 import { AgeBadge } from '@/components/lis/AgeBadge';
+import {
+  ActiveSearchMessageModal,
+  NO_PHONE_MESSAGE,
+  NO_PROPOSAL_MESSAGE,
+  TEMPLATE_NOT_APPROVED_MESSAGE,
+} from '@/components/lis/ActiveSearchMessageModal';
 import { isPeriodInvalid, PeriodFilter } from '@/components/lis/PeriodFilter';
-import { formatIsoDay } from '@/lib/format';
+import { formatDateTime, formatIsoDay } from '@/lib/format';
 import { generateActiveSearchPdf } from '@/lib/pdf/active-search';
 
 const AGE_BAND_LABEL: Record<LisBudgetAgeBand, string> = {
@@ -34,6 +42,7 @@ const AGE_BAND_LABEL: Record<LisBudgetAgeBand, string> = {
 export default function ActiveSearch() {
   const theme = useAuthStore((s) => s.theme);
   const tenant = useAuthStore((s) => s.tenant);
+  const userName = useAuthStore((s) => s.user?.name) ?? '';
   const lisFilters = useUIStore((s) => s.lisFilters);
   const setLisFilters = useUIStore((s) => s.setLisFilters);
   const { toast } = useToast();
@@ -41,6 +50,16 @@ export default function ActiveSearch() {
   const [page, setPage] = useState(1);
   const [attendantId, setAttendantId] = useState('');
   const [ageBand, setAgeBand] = useState<LisBudgetAgeBand | ''>('');
+  const [messageTarget, setMessageTarget] = useState<
+    (PendingLisBudget & { proposalId: string }) | null
+  >(null);
+
+  // D-345: o ícone só envia se o modelo da busca ativa está aprovado no laboratório.
+  const { data: templatesData } = useWhatsAppTemplates();
+  const activeSearchTemplate =
+    templatesData?.templates.find(
+      (t) => t.name === ACTIVE_SEARCH_TEMPLATE.name && t.language === ACTIVE_SEARCH_TEMPLATE.language,
+    ) ?? null;
 
   const periodInvalid = isPeriodInvalid(lisFilters);
   const period = { startDate: lisFilters.startDate, endDate: lisFilters.endDate };
@@ -97,7 +116,47 @@ export default function ActiveSearch() {
     { key: 'requisitionNumber', header: 'Nº requisição', render: (b) => b.requisitionNumber ?? '—' },
     { key: 'issuedOn', header: 'Emitido em', render: (b) => (b.issuedOn ? formatIsoDay(b.issuedOn) : '—') },
     { key: 'age', header: 'Em aberto', render: (b) => <AgeBadge daysOpen={b.daysOpen} ageBand={b.ageBand} /> },
+    { key: 'whatsapp', header: 'WhatsApp', render: (b) => renderWhatsApp(b) },
   ];
+
+  /** Ícone do WhatsApp + marca do último envio (CRMLAB-213, D-345, PAGES §16). */
+  function renderWhatsApp(budget: PendingLisBudget) {
+    const blocker =
+      budget.whatsappBlocker === 'no_proposal'
+        ? NO_PROPOSAL_MESSAGE
+        : budget.whatsappBlocker === 'no_phone'
+          ? NO_PHONE_MESSAGE
+          : activeSearchTemplate === null
+            ? TEMPLATE_NOT_APPROVED_MESSAGE
+            : null;
+    const proposalId = budget.proposalId;
+    const label = `Enviar mensagem de busca ativa para ${budget.patientName ?? 'o paciente'}`;
+    const button = (
+      <button
+        type="button"
+        aria-label={label}
+        disabled={blocker !== null || proposalId === null}
+        onClick={() => {
+          if (proposalId !== null) setMessageTarget({ ...budget, proposalId });
+        }}
+        className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-accent2 hover:bg-accent2-100 disabled:cursor-not-allowed disabled:text-neutral-400 disabled:hover:bg-transparent"
+      >
+        <MessageCircle size={18} strokeWidth={1.7} aria-hidden="true" />
+      </button>
+    );
+    const sent = budget.activeSearchMessage;
+    return (
+      <div className="flex flex-col items-start gap-xs">
+        {blocker !== null ? <Tooltip content={blocker}>{button}</Tooltip> : button}
+        {sent && (
+          <span className="whitespace-nowrap text-caption text-accent2-700">
+            Enviada {formatDateTime(sent.sentAt)}
+            {sent.sentByName ? ` · ${sent.sentByName.trim().split(/\s+/)[0]}` : ''}
+          </span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <PageContainer>
@@ -164,6 +223,15 @@ export default function ActiveSearch() {
           </>
         )}
       </div>
+
+      {messageTarget && activeSearchTemplate && (
+        <ActiveSearchMessageModal
+          budget={messageTarget}
+          templateBody={activeSearchTemplate.body}
+          senderName={userName}
+          onClose={() => setMessageTarget(null)}
+        />
+      )}
     </PageContainer>
   );
 }

@@ -249,6 +249,8 @@ interface LabRoute {
    * na varredura de listagens.
    */
   readonly ownStatus?: number;
+  /** Preparo do laboratorio antes do controle positivo (ex.: canal em `cloud_api`). */
+  readonly before?: (lab: Lab) => Promise<void>;
 }
 
 /**
@@ -474,6 +476,27 @@ const LAB_ROUTES: readonly LabRoute[] = [
     actor: 'admin',
     addressable: true,
     ownStatus: 201,
+  },
+  {
+    // CRMLAB-213/D-345 — modelo da busca ativa pelo driver mock, com o canal em `cloud_api`.
+    name: 'POST /proposals/:id/active-search-message',
+    method: 'post',
+    path: (l) => `/api/v1/proposals/${l.openProposal.id}/active-search-message`,
+    body: () => ({}),
+    actor: 'admin',
+    addressable: true,
+    ownStatus: 201,
+    before: async (l) => {
+      await db.withoutTenant((tx) =>
+        tx.query(
+          `INSERT INTO tenant_channels (tenant_id, channel, is_active, connection_mode, cloud_api_since)
+           VALUES ($1, 'whatsapp', TRUE, 'cloud_api', NOW() - interval '30 days')
+           ON CONFLICT (tenant_id, channel) DO UPDATE
+             SET connection_mode = 'cloud_api', is_active = TRUE`,
+          [l.tenant.id],
+        ),
+      );
+    },
   },
   {
     // A mesma conversa ja vinculada: 200 sem gravar.
@@ -1755,7 +1778,8 @@ describe('inventario de rotas de laboratorio', () => {
     // CRMLAB-193/D-333 soma 2: `GET /visitation-reports/summary` e `GET /visitation-reports/stale-doctors`.
     // CRMLAB-198/D-336 soma 1: `GET /doctors/:id/revenue`.
     // CRMLAB-203/D-341 soma 2: `GET /patients/:id/timeline/days` e `GET /patients/:id/timeline/days/:day`.
-    expect(LAB_ROUTES).toHaveLength(150);
+    // CRMLAB-213/D-345 soma 1: `POST /proposals/:id/active-search-message`.
+    expect(LAB_ROUTES).toHaveLength(151);
 
     const comId = LAB_ROUTES.filter((route) => route.name.includes('/:'))
       .map((route) => route.name)
@@ -1816,6 +1840,7 @@ describe('recurso do tenant B enderecado por um usuario do tenant A', () => {
    */
   for (const route of addressable) {
     it(`${route.name} com o id do PROPRIO tenant devolve ${route.ownStatus} — o 404 e do isolamento, nao da rota`, async () => {
+      await route.before?.(alfa);
       const headers = app.auth(actorOf(alfa, route.actor));
       const response = await call(route, alfa, headers, alfa);
 

@@ -12,6 +12,8 @@
  *                                         dona ou manager+, concilia na mesma transacao
  *   POST  /api/v1/proposals/:id/send      "Enviar orcamento" do cartao do Bitlab (CRMLAB-58, D-200/D-201)
  *   POST  /api/v1/proposals/:id/resend    "Reenviar mensagem" pela conversa vinculada (D-202)
+ *   POST  /api/v1/proposals/:id/active-search-message  mensagem de busca ativa pelo WhatsApp,
+ *                                         a partir da Busca Ativa (CRMLAB-213, D-345)
  *   PATCH /api/v1/proposals/:id/conversation  troca a conversa vinculada (D-202)
  *   PATCH /api/v1/proposals/:id/responsible   edita o responsavel (D-202)
  *   PUT   /api/v1/proposals/:id/reminder      agenda/reagenda o lembrete de contato (CRMLAB-102, D-272)
@@ -39,6 +41,7 @@ import {
   type ProposalDetail,
   type LossReason,
   type ResolveProposalReminderRequest,
+  type SendActiveSearchMessageResponse,
   type UpdateProposalItemsResponse,
 } from '@crm-lab/shared';
 import type { ApiModule, ApiModuleDeps } from '../http/api-module.js';
@@ -49,6 +52,11 @@ import { ExamRepository } from '../repositories/exam.repository.js';
 import { InsuranceRepository } from '../repositories/insurance.repository.js';
 import { ExamCatalogService } from '../services/exam-catalog.service.js';
 import { createAuditService } from '../services/audit.service.js';
+import {
+  createActiveSearchMessageService,
+  type ActiveSearchMessageService,
+} from '../services/active-search-message.service.js';
+import { createConversationServices } from './conversation.routes.js';
 import { ApprovalService } from '../services/approval.service.js';
 import { createMessageService } from '../services/message.service.js';
 import { MAX_LIMIT, ProposalService, type ProposalFilters } from '../services/proposal.service.js';
@@ -166,6 +174,9 @@ export const sendProposalSchema = z
 
 export const resendProposalSchema = z.object({ message: sendMessageText }).strict();
 
+/** D-345: corpo vazio — o servidor monta o modelo. */
+export const activeSearchMessageSchema = z.object({}).strict();
+
 export const updateConversationSchema = z.object({ conversationId: z.uuid() }).strict();
 
 export const updateResponsibleSchema = z.object({ userId: z.uuid() }).strict();
@@ -222,6 +233,8 @@ export interface ProposalModuleServices {
   approvals: ApprovalService;
   /** Lembrete de contato (CRMLAB-102, D-272). */
   reminders: ProposalReminderService;
+  /** Mensagem de busca ativa (CRMLAB-213, D-345). */
+  activeSearch: ActiveSearchMessageService;
 }
 
 /**
@@ -260,7 +273,13 @@ export function createProposalServices(
     messages: createMessageService(deps, overrides.whatsapp ? { whatsapp: overrides.whatsapp } : {}),
   });
   const reminders = createProposalReminderService({ db: deps.db, wsHub: deps.wsHub, proposals });
-  return { proposals, approvals, reminders };
+  // D-345: envia pela Nova conversa (`startWhatsApp`), o mesmo caminho do atendimento.
+  const { conversations } = createConversationServices(
+    deps,
+    overrides.whatsapp ? { whatsapp: overrides.whatsapp } : {},
+  );
+  const activeSearch = createActiveSearchMessageService({ db: deps.db, conversations, audit });
+  return { proposals, approvals, reminders, activeSearch };
 }
 
 export function listProposals(service: ProposalService): RequestHandler {
@@ -374,6 +393,15 @@ export function resendProposal(service: ProposalService): RequestHandler {
     const dto = validated<ResendProposalBody>(req, 'body');
     const message: Message = await service.resendFromCard(ctx, id, dto.message);
     res.status(201).json(message);
+  });
+}
+
+export function sendActiveSearchMessage(service: ActiveSearchMessageService): RequestHandler {
+  return handle(async (req, res) => {
+    const ctx = getContext(req);
+    const { id } = validated<{ id: string }>(req, 'params');
+    const body: SendActiveSearchMessageResponse = await service.send(ctx, id);
+    res.status(201).json(body);
   });
 }
 
@@ -557,6 +585,15 @@ function buildProposalModule(deps: ApiModuleDeps, overrides: ProposalModuleOverr
     validate(proposalIdParamSchema, 'params'),
     validate(resendProposalSchema, 'body'),
     resendProposal(services.proposals),
+  );
+
+  router.post(
+    '/:id/active-search-message',
+    requireAuth(),
+    denyPlatformOperator(),
+    validate(proposalIdParamSchema, 'params'),
+    validate(activeSearchMessageSchema, 'body'),
+    sendActiveSearchMessage(services.activeSearch),
   );
 
   router.patch(

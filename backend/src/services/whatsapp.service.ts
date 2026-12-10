@@ -572,6 +572,26 @@ export const MOCK_META_TEMPLATES: readonly unknown[] = [
       },
     ],
   },
+  {
+    // CRMLAB-213 (D-345): o modelo que a Busca Ativa envia — mesmo texto submetido à Meta.
+    name: 'pesquisa_motivo_pre_cadastro',
+    language: 'pt_BR',
+    status: 'APPROVED',
+    category: 'UTILITY',
+    components: [
+      {
+        type: 'BODY',
+        text:
+          'Olá! Aqui é {{1}}, do Laboratório Santé! 💚\n\n' +
+          'Hoje fazem 15 dias que realizamos seu pré-cadastro. Gostaria de saber se ficou alguma dúvida ' +
+          'sobre o orçamento enviado ou se houve algum motivo para não realizar os exames conosco.\n\n' +
+          'Se puder, nos conte o motivo:\n\n' +
+          '1️⃣ Preço\n2️⃣ Prazo\n3️⃣ Convênio\n4️⃣ Localização\n5️⃣ Outros motivos\n\n' +
+          'Sua opinião é muito importante para nós! Podemos contar com você? 💚',
+        example: { body_text: [['Thaisy']] },
+      },
+    ],
+  },
 ];
 
 export class MockWhatsAppDriver implements WhatsAppDriver {

@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-04 (CRMLAB-211: conselho no cadastro do médico + carga dos particulares)
+**Última atualização:** 2026-12-09 (CRMLAB-213: mensagem de busca ativa pelo WhatsApp)
 
 ---
 
@@ -4566,6 +4566,21 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### 🔄 CRMLAB-213 — Mensagem de busca ativa pelo WhatsApp na Busca Ativa (2026-12-09, aguardando validação)
+
+Branch `feature/CRMLAB-213-busca-ativa-whatsapp` (D-345). Pedido do Michel: da Busca Ativa, a
+atendente manda ao paciente o modelo `pesquisa_motivo_pre_cadastro` e a linha fica marcada como
+"mensagem enviada".
+- **Migração 079:** `proposals.active_search_message_at`/`_by` (último envio).
+- **API:** `GET /lis-budgets/pending` ganha `proposalId`, `whatsappBlocker` e `activeSearchMessage`;
+  `POST /proposals/:id/active-search-message` envia pelo `ConversationService.startWhatsApp` (mesmo
+  caminho da Nova conversa), marca a proposta e grava audit `send_active_search_message`.
+- **Tela:** coluna "WhatsApp" com ícone (desabilitado com dica: sem proposta, sem conversa/telefone,
+  modelo não aprovado), modal com prévia e "Enviar", marca "Enviada … · <nome>".
+- **Testes:** `backend/tests/proposals/active-search-message.spec.ts`, `ActiveSearch.spec.tsx`.
+- **Depende da Meta:** o modelo está em análise (id `2423609478478895`); até aprovar, o ícone fica
+  desabilitado em produção.
 
 ### 🔄 CRMLAB-211 — Conselho no cadastro do médico + carga dos solicitantes particulares (2026-12-04, aguardando validação)
 

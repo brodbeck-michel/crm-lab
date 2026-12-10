@@ -4567,6 +4567,16 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
 
+### ✅ CRMLAB-215 — npm audit high: unzipper (Zip Slip) via exceljs (2026-12-10)
+
+Branch `chore/CRMLAB-215-unzipper-zip-slip`. Em 10/12 o job "Vulnerabilidades (npm audit)" passou a
+falhar com `unzipper <=0.12.3` high (GHSA-2756-j7rr-9464), trazido pelo `exceljs@4.4.0`, que fixa
+`unzipper@0.10.14`. O `npm audit fix --force` rebaixaria o exceljs para 1.7.0.
+- `overrides` na raiz: `unzipper` 0.12.5. Só o leitor em stream do exceljs (`WorkbookReader`) usa o
+  unzipper; o projeto lê planilha com `xlsx.load` (jszip), então nada muda no caminho usado.
+- `npm audit --omit=dev --audit-level=high` verde (restam 6 moderadas). Testes `tests/lis` (273) verdes.
+- Quando o exceljs publicar versão com unzipper corrigido, remover o override.
+
 ### 🔄 CRMLAB-211 — Conselho no cadastro do médico + carga dos solicitantes particulares (2026-12-04, aguardando validação)
 
 Branch `feature/CRMLAB-211-carga-medicos-particular` (D-344). Pedido da Thaisy (Santé): puxar para o

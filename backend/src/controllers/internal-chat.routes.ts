@@ -19,12 +19,12 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod';
 import type {
   Channel,
-  CreateInternalAttachmentRequest,
   EditInternalMessageRequest,
   InternalMessage,
   ListChannelsResponse,
   ListChatDirectoryResponse,
   ListInternalMessagesResponse,
+  SendInternalAttachmentBody,
 } from '@crm-lab/shared';
 import type { ApiModule, ApiModuleDeps } from '../http/api-module.js';
 import { getContext } from '../http/context.js';
@@ -38,6 +38,7 @@ import {
 import type { InternalChatService } from '../services/internal-chat.service.js';
 import { createAuditService } from '../services/audit.service.js';
 import { dispositionFor, servedMimeType } from './media.routes.js';
+import { createScanServiceFromDeps } from './scan.routes.js';
 
 export const channelIdParamSchema = z.object({ id: z.uuid() });
 
@@ -77,15 +78,31 @@ export const editMessageSchema = z
 /**
  * Base64 em JSON, como `POST /conversations/:id/attachments` (D-271). Tipo,
  * teto e magic bytes ficam no service — o zod so garante formato.
+ *
+ * Arquivo OU `scanId` da fila Digitalizacoes (CRMLAB-216, D-346): os dois
+ * juntos, ou nenhum, e 400 — mesma regra do anexo do atendimento.
  */
+const ATTACHMENT_FILE_FIELDS = ['fileName', 'mimeType', 'contentBase64'] as const;
+
 export const createAttachmentSchema = z
   .object({
-    fileName: z.string().trim().min(1).max(255),
-    mimeType: z.string().trim().min(1).max(127),
-    contentBase64: z.string().min(1),
+    fileName: z.string().trim().min(1).max(255).optional(),
+    mimeType: z.string().trim().min(1).max(127).optional(),
+    contentBase64: z.string().min(1).optional(),
+    scanId: z.uuid().optional(),
     content: z.string().max(MAX_CONTENT_LENGTH).nullish(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    for (const field of ATTACHMENT_FILE_FIELDS) {
+      if (value.scanId !== undefined && value[field] !== undefined) {
+        ctx.addIssue({ code: 'custom', path: [field], message: 'Envie scanId OU o arquivo, nao os dois' });
+      }
+      if (value.scanId === undefined && value[field] === undefined) {
+        ctx.addIssue({ code: 'custom', path: [field], message: 'Campo obrigatorio' });
+      }
+    }
+  });
 
 function handle(fn: (req: Request, res: Response) => Promise<void>): RequestHandler {
   return (req, res, next) => {
@@ -139,7 +156,7 @@ export function sendAttachment(service: InternalChatService): RequestHandler {
   return handle(async (req, res) => {
     const ctx = getContext(req);
     const { id } = validated<{ id: string }>(req, 'params');
-    const dto = validated<CreateInternalAttachmentRequest>(req, 'body');
+    const dto = validated<SendInternalAttachmentBody>(req, 'body');
     const message: InternalMessage = await service.sendAttachment(ctx, id, dto);
     res.status(201).json(message);
   });
@@ -204,7 +221,12 @@ export function createDirectChannel(service: InternalChatService): RequestHandle
 }
 
 export function internalChatModule(deps: ApiModuleDeps): ApiModule {
-  const service = createInternalChatService(deps.db, deps.wsHub, createAuditService(deps.db));
+  const service = createInternalChatService(
+    deps.db,
+    deps.wsHub,
+    createAuditService(deps.db),
+    createScanServiceFromDeps(deps),
+  );
   const router = Router();
 
   router.get('/channels', requireAuth(), denyPlatformOperator(), listChannels(service));

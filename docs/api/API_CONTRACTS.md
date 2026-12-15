@@ -3542,6 +3542,12 @@ Anexa um arquivo ao canal (CRMLAB-101, D-271). Base64 em JSON, como
 - `contentBase64`: o arquivo; 1 byte a `MAX_MEDIA_BYTES` (15 MiB) depois de decodificado
 - `content` (opcional): texto da mensagem, até 4000 caracteres, aparado; ausente/vazio = só o
   arquivo (a mensagem nasce com `content: ""`)
+- `scanId` (opcional, uuid — CRMLAB-216, D-346): manda uma foto da fila **Digitalizações** (§15) em vez
+  de um arquivo. **Ou** `scanId` **ou** `fileName` + `mimeType` + `contentBase64` — os dois juntos, ou
+  nenhum, é `VALIDATION_ERROR`. `content` vale igual. O anexo nasce com `fileName`
+  `digitalizacao-AAAAMMDD-HHMMSS.jpg` e fica guardado sem prazo. A foto **sai da fila na mesma
+  transação** que grava a mensagem: recusa (canal invisível, por exemplo) a mantém na fila. Duas pessoas
+  com a mesma foto ao mesmo tempo: só uma envia, a outra recebe o `NOT_FOUND` abaixo
 
 Um anexo por mensagem: vários arquivos são vários POSTs.
 
@@ -3554,6 +3560,8 @@ está no canal recarrega a lista e recebe a mensagem já com o anexo.
   conteúdo divergente do tipo, `content` > 4000)
 - `MEDIA_TOO_LARGE` (413 — arquivo vazio ou acima de 15 MiB; nada é gravado)
 - `NOT_FOUND` (404 — canal inexistente, **de outro tenant** ou DM da qual o usuário não participa)
+- `NOT_FOUND` com `details: { reason: "scan_not_found" }` (404 — `scanId` inexistente, vencido, já usado
+  ou de outro tenant)
 - `FORBIDDEN` (403, `platform_operator`)
 
 ### GET /internal-chat/channels/:id/attachments/:attachmentId
@@ -7400,7 +7408,8 @@ inválido, `abcClass`/`granularity` fora da lista), `FORBIDDEN` (403 — `attend
 
 Três superfícies: **dispositivos de captura** (Configurações, admin), a **captura** (o celular pareado,
 sem login) e a **fila** (quem atende). A foto sai para o paciente pelo `POST /conversations/:id/attachments`
-com `scanId` (§2). Tipos em `shared/types/scan.types.ts`.
+com `scanId` (§2), ou para a equipe pelo `POST /internal-chat/channels/:id/attachments` com `scanId` (§3b,
+D-346). Tipos em `shared/types/scan.types.ts`.
 
 ```typescript
 interface CaptureDevice {
@@ -7498,9 +7507,10 @@ Uma foto por requisição (várias = várias requisições em sequência, como D
 100 fotos pendentes deste dispositivo), `VALIDATION_ERROR` (400), `MEDIA_TOO_LARGE` (413),
 `FORBIDDEN` (403 — `Origin` fora da lista), `RATE_LIMIT_EXCEEDED` (429 — limitador global, chave = dispositivo)
 
-### 15.3 Fila — quem atende (`attendant` · `manager` · `admin`)
+### 15.3 Fila — equipe do laboratório (`attendant` · `representative` · `manager` · `admin`)
 
 A fila é **do laboratório**, não de uma pessoa: todos os papéis de tenant veem todas as fotos.
+São os mesmos papéis do chat interno, que usa esta listagem no clipe (D-346).
 `denyPlatformOperator()`.
 
 #### GET /scans

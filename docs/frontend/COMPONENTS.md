@@ -325,8 +325,11 @@ Anatomia (padrão WhatsApp):
   monta o rascunho de uma foto da fila: `file` é a cópia baixada (só para a prévia) e quem envia manda
   `{ scanId, caption }` em vez do arquivo. A prévia não muda nada para isso.
 - O `Composer` ganha `onOpenScans?: () => void`: com handler, o menu do clipe mostra **"Digitalizações"**
-  (ícone de câmera) abaixo de "Documento". Quem abre o seletor é a tela — no Atendimento,
-  `pages/Attendance/ScanPicker.tsx` (modal da fila; local da tela, não é componente reutilizável).
+  (ícone de câmera) abaixo de "Documento". Quem abre o seletor é a tela (Atendimento e Chat Interno).
+- **`ScanPicker`** (`components/conversation/ScanPicker.tsx`, CRMLAB-184; compartilhado desde o CRMLAB-216,
+  D-346): modal da fila. `<ScanPicker onClose onUse={(picked: { scanId, file }[]) => void} />`, montado só
+  enquanto aberto; consulta `GET /scans` ao abrir, baixa as fotos escolhidas e devolve `File` + `scanId`.
+  Exporta `SCAN_GONE_MESSAGE` para o toast de quem envia.
 
 #### Emoji (Onda 8 §2.2, refeito no CRMLAB-73 / D-243)
 - Popover com **busca** (campo "Buscar emoji", pt-BR, sem acento e sem caixa, por nome e

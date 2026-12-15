@@ -204,6 +204,20 @@ export interface CreateInternalAttachmentRequest {
 }
 
 /**
+ * Mesma rota com uma foto da fila Digitalizações (CRMLAB-216, D-346): `scanId`
+ * NO LUGAR de `fileName`/`mimeType`/`contentBase64`.
+ */
+export interface CreateInternalScanAttachmentRequest {
+  scanId: string;
+  content?: string | null;
+}
+
+/** Corpo aceito por `POST /internal-chat/channels/:id/attachments`: arquivo OU foto da fila. */
+export type SendInternalAttachmentBody =
+  | CreateInternalAttachmentRequest
+  | CreateInternalScanAttachmentRequest;
+
+/**
  * `PATCH /internal-chat/channels/:id/messages/:messageId` (CRMLAB-117, D-282): a
  * autora corrige o texto. Mesmo teto do envio (4000).
  */

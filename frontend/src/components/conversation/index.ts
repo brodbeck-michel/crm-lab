@@ -28,6 +28,8 @@ export {
   MEDIA_ACCEPT,
 } from './attachment-draft';
 export type { AttachmentDraft } from './attachment-draft';
+export { ScanPicker, SCAN_GONE_MESSAGE } from './ScanPicker';
+export type { PickedScan, ScanPickerProps } from './ScanPicker';
 export type { ComposerProps } from './Composer';
 export type { RecordedAudio } from './useVoiceRecorder';
 export { EmojiPicker, EMOJIS } from './EmojiPicker';

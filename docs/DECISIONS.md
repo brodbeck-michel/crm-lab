@@ -8216,3 +8216,22 @@ paciente sem saber.
 O driver mock da Cloud API (`MOCK_META_TEMPLATES`: dev, testes e hml com
 `WHATSAPP_CLOUD_API_MOCK=true`) passa a listar o modelo, para validar a tela sem a Meta.
 SCHEMA §56, API_CONTRACTS §3 e §10.2, PAGES §16, BUSINESS_RULES §11.14.
+
+### D-346: Digitalizações no clipe do Chat Interno (CRMLAB-216)
+**Contexto:** a foto da fila Digitalizações (D-327) só saía pelo clipe do Atendimento. Para mostrar um
+documento a um colega, a pessoa tinha de baixar a foto e anexar de novo no chat interno (D-271).
+**Decisão:** (Michel, 14/12/2026)
+1. O clipe do Chat Interno ganha **"Digitalizações"**, abaixo de "Documento", com o mesmo `ScanPicker` e a
+   mesma prévia do Atendimento. Vale em canal e em DM, para **todos os laboratórios**.
+2. **Usar no chat interno tira a foto da fila**, como no Atendimento. `POST
+   /internal-chat/channels/:id/attachments` aceita `scanId` no lugar do arquivo; a retirada da fila, a
+   mensagem e o anexo são gravados na **mesma transação** (falhou qualquer um, a foto continua na fila).
+3. **Todos os usuários do chat interno** veem a opção. Nenhuma permissão nova foi aberta: attendant,
+   representative, manager e admin já leem `/scans` (tela e API) e são exatamente os papéis do chat
+   interno; `platform_operator` segue fora dos dois. Se um dia `/scans` perder algum desses papéis, o
+   clipe do chat precisa de listagem própria — os testes por papel acusam.
+4. **Só as fotos da fila** (JPEG/PNG). PDF fica fora; a D-327 não muda.
+5. A foto enviada vira anexo comum do chat (`internal_message_attachments`) e **fica guardada sem
+   prazo**: não segue os 2 dias da fila.
+**Impacto:** sem migração. API_CONTRACTS §3b e §15.3, PAGES §9, SECURITY.md, SERVICES §7 e §36,
+COMPONENTS (`ScanPicker` passa a `components/conversation/`, usado em duas telas).

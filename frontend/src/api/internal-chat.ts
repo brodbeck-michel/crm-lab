@@ -1,13 +1,13 @@
 import type {
   Channel,
   CreateDirectChannelRequest,
-  CreateInternalAttachmentRequest,
   EditInternalMessageRequest,
   ListChannelsResponse,
   ListChatDirectoryResponse,
   ListInternalMessagesResponse,
   InternalMessage,
   PaginationQuery,
+  SendInternalAttachmentBody,
   SendInternalMessageRequest,
 } from '@crm-lab/shared';
 import { http } from './client';
@@ -53,9 +53,10 @@ export const internalChatApi = {
 
   /**
    * `POST /internal-chat/channels/:id/attachments` (CRMLAB-101, D-271) — um arquivo
-   * por mensagem, base64 em JSON; `content` é a legenda (opcional).
+   * por mensagem, base64 em JSON; `content` é a legenda (opcional). `scanId` da fila
+   * Digitalizações no lugar do arquivo (CRMLAB-216, D-346).
    */
-  sendAttachment: (channelId: string, body: CreateInternalAttachmentRequest) =>
+  sendAttachment: (channelId: string, body: SendInternalAttachmentBody) =>
     http.post<InternalMessage>(`/internal-chat/channels/${channelId}/attachments`, body),
 
   /** A autora corrige o texto (CRMLAB-117, D-282). */

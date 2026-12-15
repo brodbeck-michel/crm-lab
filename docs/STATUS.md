@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-09 (CRMLAB-213: mensagem de busca ativa pelo WhatsApp)
+**Última atualização:** 2026-12-15 (CRMLAB-216: Digitalizações no clipe do Chat Interno)
 
 ---
 
@@ -4566,6 +4566,18 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### ✅ CRMLAB-216 — Digitalizações no clipe do Chat Interno (2026-12-15, validado em hml)
+
+Branch `feature/CRMLAB-216-digitalizacoes-chat-interno` (D-346). O clipe do Chat Interno ganha
+"Digitalizações": mesmo `ScanPicker` do Atendimento, envio com `scanId`, foto sai da fila e fica no chat
+sem prazo. Sem migração e sem permissão nova (os papéis do chat já leem `/scans`).
+- **API:** `POST /internal-chat/channels/:id/attachments` aceita `scanId`; a foto sai da fila na transação
+  que grava a mensagem (`ScanService.consumeIn`). Canal invisível ou corpo inválido não consome a foto.
+- **UI:** `ScanPicker` foi para `components/conversation/` (Atendimento e Chat Interno).
+- Testes: `internal-chat/scan-attachments.spec.ts` (+11) e `InternalChat.scans.spec.tsx` (+6).
+- **Verde em 15/12/2026:** typecheck, lint, build do front; backend 192 arquivos / 2954 testes (3 pulados);
+  frontend 182 / 2418. Validado pelo Michel em hml (`hml-df61ab6`).
 
 ### ✅ CRMLAB-215 — npm audit high: unzipper (Zip Slip) via exceljs (2026-12-10)
 

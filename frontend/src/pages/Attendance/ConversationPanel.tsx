@@ -19,6 +19,7 @@ import {
   DateSeparator,
   createAttachmentDraft,
   createScanDraft,
+  ScanPicker,
   dragHasFiles,
   filesFromDataTransfer,
   MessageBubble,
@@ -39,7 +40,6 @@ import { usePatientPresence } from './usePatientPresence';
 import { useConversationScroll } from './useConversationScroll';
 import { useConversationImages } from './useConversationImages';
 import { ConversationImageViewer } from './ConversationImageViewer';
-import { ScanPicker } from './ScanPicker';
 
 /**
  * Coluna 2 do inbox — PAGES.md §2.

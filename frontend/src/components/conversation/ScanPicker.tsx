@@ -7,8 +7,8 @@ import { useAuthenticatedMedia } from '@/hooks/useAuthenticatedMedia';
 import { formatRelativeDate } from '@/lib/format';
 
 /**
- * Seletor da fila **Digitalizações** (PAGES.md §2 "Anexos com prévia",
- * CRMLAB-184, D-327). Montado só enquanto aberto: `GET /scans` recarrega a
+ * Seletor da fila **Digitalizações** (PAGES.md §2 "Anexos com prévia" e §9,
+ * CRMLAB-184, D-327; no Chat Interno desde o CRMLAB-216, D-346). Montado só enquanto aberto: `GET /scans` recarrega a
  * cada abertura (sem WS para a fila).
  *
  * "Usar" baixa as fotos escolhidas (busca autenticada, como a mídia do

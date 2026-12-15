@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import type { InternalMessage } from '@crm-lab/shared';
-import { api, isApiError, queryKeys, usePresenceOf } from '@/api';
+import { api, isApiError, queryKeys, queryScopes, usePresenceOf } from '@/api';
 import { InboxLayout } from '@/components/layout';
+import { SCAN_GONE_MESSAGE } from '@/components/conversation';
 import type { RecordedAudio } from '@/components/conversation';
 import { useToast } from '@/components/ui';
 import { useApiErrorHandler } from '@/hooks';
@@ -243,26 +244,39 @@ export function InternalChat() {
    * Anexos da prévia (CRMLAB-101, D-271): um POST por arquivo, EM SEQUÊNCIA, com a
    * legenda como `content` — mesmo fluxo do atendimento (D-233). Canal lido no
    * clique; erro é por arquivo (avisa com o nome e segue), menos sessão caída.
+   * Foto da fila Digitalizações (CRMLAB-216, D-346): vai só o `scanId`.
    */
   const [sendingFiles, setSendingFiles] = useState(false);
-  async function handleSendAttachments(items: { file: File; caption: string }[]): Promise<void> {
+  async function handleSendAttachments(
+    items: { file: File; caption: string; scanId?: string }[],
+  ): Promise<void> {
     const channelId = selectedId;
     if (!channelId) return;
     setSendingFiles(true);
     try {
-      for (const { file, caption } of items) {
+      for (const { file, caption, scanId } of items) {
         try {
-          const contentBase64 = await readFileAsBase64(file);
-          await api.internalChat.sendAttachment(channelId, {
-            fileName: file.name,
-            mimeType: file.type || 'application/octet-stream',
-            contentBase64,
-            ...(caption ? { content: caption } : {}),
-          });
+          const extras = caption ? { content: caption } : {};
+          await api.internalChat.sendAttachment(
+            channelId,
+            scanId
+              ? { scanId, ...extras }
+              : {
+                  fileName: file.name,
+                  mimeType: file.type || 'application/octet-stream',
+                  contentBase64: await readFileAsBase64(file),
+                  ...extras,
+                },
+          );
         } catch (error: unknown) {
           if (isApiError(error) && SESSION_ERRORS.has(error.code)) {
             handleApiError(error);
             break;
+          }
+          if (scanId && isApiError(error) && error.details?.reason === 'scan_not_found') {
+            // Outra pessoa usou antes, ou venceu: as outras fotos seguem.
+            toast(SCAN_GONE_MESSAGE, { tone: 'attention' });
+            continue;
           }
           const reason = error instanceof Error ? error.message : 'erro inesperado';
           toast(`Não foi possível enviar "${file.name}": ${reason}`, { tone: 'attention' });
@@ -271,6 +285,9 @@ export function InternalChat() {
     } finally {
       setSendingFiles(false);
       await Promise.all([
+        ...(items.some((item) => item.scanId)
+          ? [queryClient.invalidateQueries({ queryKey: queryScopes.scans })]
+          : []),
         queryClient.invalidateQueries({ queryKey: queryKeys.internalMessages(channelId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.internalChannels() }),
       ]);

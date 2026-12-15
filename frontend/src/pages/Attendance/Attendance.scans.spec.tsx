@@ -44,7 +44,7 @@ const { ApiError } = await import('@/api');
 const { ToastProvider } = await import('@/components/ui');
 const { useAuthStore, useUIStore } = await import('@/stores');
 const { Attendance } = await import('./index');
-const { SCAN_GONE_MESSAGE } = await import('./ScanPicker');
+const { SCAN_GONE_MESSAGE } = await import('@/components/conversation');
 
 /**
  * Atendimento — clipe "Digitalizações" (CRMLAB-184, D-327): o `ScanPicker`

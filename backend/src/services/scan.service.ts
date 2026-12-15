@@ -10,6 +10,8 @@
  *   (`POST /conversations/:id/attachments` com `scanId`). O primeiro so le
  *   (as checagens do anexo rodam com ele); o segundo tira a foto da fila
  *   (`DELETE ... RETURNING`) NA MESMA transacao que grava a midia.
+ * - `consumeIn` + `removeFile`: o mesmo consumo na transacao do chat interno
+ *   (CRMLAB-216, D-346).
  * - `expireDue`: o agendador do `main.ts`.
  */
 import { fileTypeFromBuffer } from 'file-type';
@@ -24,7 +26,7 @@ import {
   type ListScansResponse,
   type Scan,
 } from '@crm-lab/shared';
-import type { DbClient } from '../db/types.js';
+import type { DbClient, DbTx } from '../db/types.js';
 import type { TenantContext } from '../http/context.js';
 import { BusinessError, notFound } from '../http/errors.js';
 import { logger } from '../lib/logger.js';
@@ -270,8 +272,7 @@ export class ScanService {
     prepared: PreparedMedia,
   ): Promise<StoredMedia> {
     const mediaId = await this.db.withTenant(ctx.tenantId, async (tx) => {
-      const consumed = await repo.deletePending(tx, id);
-      if (!consumed) throw scanNotFound();
+      await this.consumeIn(tx, id);
       const inserted = await insertMediaRow(tx, ctx.tenantId, {
         messageId: null,
         mimeType: prepared.mimeType,
@@ -283,6 +284,20 @@ export class ScanService {
     });
     await removeScanFile(ctx.tenantId, id);
     return { id: mediaId, ...prepared };
+  }
+
+  /**
+   * Tira a foto da fila na transacao de quem chama (chat interno, D-346). Ja
+   * usada, vencida ou de outro tenant: `NOT_FOUND scan_not_found`, e o erro
+   * desfaz o resto. Depois do commit, quem chama faz `removeFile`.
+   */
+  async consumeIn(tx: DbTx, id: string): Promise<void> {
+    if (!(await repo.deletePending(tx, id))) throw scanNotFound();
+  }
+
+  /** Apaga o arquivo da fila; falha so vira log. */
+  async removeFile(tenantId: string, id: string): Promise<void> {
+    await removeScanFile(tenantId, id);
   }
 
   /**

@@ -13,8 +13,10 @@ import {
   AttachmentPreview,
   Composer,
   createAttachmentDraft,
+  createScanDraft,
   dragHasFiles,
   filesFromDataTransfer,
+  ScanPicker,
 } from '@/components/conversation';
 import type { AttachmentDraft, RecordedAudio } from '@/components/conversation';
 import { InternalMessageItem } from './InternalMessageItem';
@@ -40,9 +42,10 @@ export interface MessagePanelProps {
   onLoadOlder: () => void;
   /**
    * Arquivos da prévia, já sem os inválidos (CRMLAB-101, D-271). Sem handler,
-   * nem clipe, nem colar, nem soltar arquivo.
+   * nem clipe, nem colar, nem soltar arquivo. `scanId` = foto da fila
+   * Digitalizações (CRMLAB-216, D-346).
    */
-  onSendAttachments?: (items: { file: File; caption: string }[]) => void | Promise<unknown>;
+  onSendAttachments?: (items: { file: File; caption: string; scanId?: string }[]) => void | Promise<unknown>;
   /** Recado de voz (CRMLAB-109). Sem handler, o microfone do Composer não aparece. */
   onSendAudio?: (audio: RecordedAudio) => Promise<unknown>;
   /** × do cabeçalho (CRMLAB-109): tira a seleção, como o "Fechar conversa" do atendimento. */
@@ -90,8 +93,15 @@ export function MessagePanel({
   const closePreview = (): void => setPreview(null);
 
   function openPreview(files: File[]): void {
-    if (channelId === null || files.length === 0) return;
-    const added = files.map(createAttachmentDraft);
+    addDrafts(files.map(createAttachmentDraft));
+  }
+
+  // Digitalizações (D-346): o seletor fica preso ao canal em que abriu, como a prévia.
+  const [scanPickerFor, setScanPickerFor] = useState<string | null>(null);
+  const scanPickerOpen = scanPickerFor !== null && scanPickerFor === channelId;
+
+  function addDrafts(added: AttachmentDraft[]): void {
+    if (channelId === null || added.length === 0) return;
     setPreview((current) => ({
       channelId,
       items: current && current.channelId === channelId ? [...current.items, ...added] : added,
@@ -106,7 +116,11 @@ export function MessagePanel({
     const valid = (drafts ?? []).filter((item) => item.error === null);
     if (valid.length === 0 || !onSendAttachments) return;
     void onSendAttachments(
-      valid.map((item) => ({ file: item.file, caption: item.caption.trim() })),
+      valid.map((item) => ({
+        file: item.file,
+        caption: item.caption.trim(),
+        ...(item.scanId ? { scanId: item.scanId } : {}),
+      })),
     );
     closePreview();
   }
@@ -295,11 +309,23 @@ export function MessagePanel({
         )}
       </div>
 
+      {scanPickerOpen && (
+        <ScanPicker
+          onClose={() => setScanPickerFor(null)}
+          onUse={(picked) => {
+            setScanPickerFor(null);
+            addDrafts(picked.map(({ file, scanId }) => createScanDraft(file, scanId)));
+          }}
+        />
+      )}
+
       <Composer
         onSend={onSend}
         sending={sending}
         placeholder="Escreva para a equipe"
-        {...(onSendAttachments ? { onPickFiles: openPreview } : {})}
+        {...(onSendAttachments
+          ? { onPickFiles: openPreview, onOpenScans: () => setScanPickerFor(channel.id) }
+          : {})}
         {...(onSendAudio ? { onSendAudio } : {})}
       />
     </div>

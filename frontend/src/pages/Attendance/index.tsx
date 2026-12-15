@@ -26,7 +26,7 @@ import { useBusinessCalendar } from '@/api/holidays';
 import { useToast } from '@/components/ui';
 import { InboxLayout } from '@/components/layout';
 import type { RecordedAudio } from '@/components/conversation';
-import { WINDOW_CLOSED_MESSAGE } from '@/components/conversation';
+import { SCAN_GONE_MESSAGE, WINDOW_CLOSED_MESSAGE } from '@/components/conversation';
 import { useApiErrorHandler } from '@/hooks';
 import { useAuthStore, useMessageAlertsStore, useUIStore, selectUser } from '@/stores';
 import { ConversationList } from './ConversationList';
@@ -38,7 +38,6 @@ import { cloudApiAttachmentMessage } from '@/lib/cloud-api-media';
 import { isSearchableTerm } from '@/lib/search-snippet';
 import { effectiveSearchTerm } from '@/lib/search-term';
 import { conversationDetailOptions, flattenMessages, useMarkAsRead } from './queries';
-import { SCAN_GONE_MESSAGE } from './ScanPicker';
 
 /**
  * Atendimento (`/attendance`) — TELA PRINCIPAL (PAGES.md §2).

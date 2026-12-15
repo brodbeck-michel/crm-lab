@@ -25,6 +25,7 @@ import {
   type InternalMessage,
   type ListInternalMessagesResponse,
   type PaginationMeta,
+  type SendInternalAttachmentBody,
   type WsEventPayloads,
 } from '@crm-lab/shared';
 import type { DbClient, DbTx } from '../db/types.js';
@@ -35,7 +36,8 @@ import { BusinessError, notFound } from '../http/errors.js';
 import { logger } from '../lib/logger.js';
 import { readMediaFile, writeMediaFile } from '../lib/media-storage.js';
 import { convertImageToJpeg } from './image-to-jpeg.js';
-import { assertOutboundMimeAllowed, resolveStoredMimeType } from './media.service.js';
+import { assertOutboundMimeAllowed, resolveStoredMimeType, type PreparedMedia } from './media.service.js';
+import type { ScanService } from './scan.service.js';
 import * as chatRepo from '../repositories/internal-chat.repository.js';
 import { DEFAULT_CHANNELS } from '../repositories/internal-chat.repository.js';
 
@@ -74,12 +76,33 @@ function assertLabMember(ctx: TenantContext): void {
   }
 }
 
+/** Tipo, tamanho e magic bytes do arquivo enviado, sem gravar nada (D-271). */
+async function prepareUpload(dto: CreateInternalAttachmentRequest): Promise<PreparedMedia> {
+  assertOutboundMimeAllowed(dto.mimeType);
+  const raw = Buffer.from(dto.contentBase64, 'base64');
+  if (raw.byteLength === 0 || raw.byteLength > MAX_MEDIA_BYTES) {
+    throw new BusinessError('MEDIA_TOO_LARGE', { byteSize: raw.byteLength, max: MAX_MEDIA_BYTES });
+  }
+  // Divergente do tipo declarado e recusado (como na visita, CRMLAB-88), nao
+  // rebaixado em silencio: quem esta na tela fica sabendo (D-271 item 4).
+  const resolvedMime = await resolveStoredMimeType(dto.mimeType, raw);
+  if (resolvedMime === FALLBACK_MEDIA_MIME_TYPE) {
+    throw new BusinessError('VALIDATION_ERROR', {
+      fields: { mimeType: 'O conteúdo do arquivo não corresponde ao tipo informado' },
+    });
+  }
+  // Imagem vira JPEG como no Atendimento (CRMLAB-128, D-291).
+  return convertImageToJpeg({ buffer: raw, mimeType: resolvedMime, fileName: dto.fileName.trim() });
+}
+
 export class InternalChatService {
   constructor(
     private readonly db: DbClient,
     private readonly wsHub: WsHub,
     /** Opcional so para quem posta como sistema (ApprovalService); a rota sempre passa. */
     private readonly audit?: AuditService,
+    /** Fila Digitalizacoes (D-346). Opcional pelo mesmo motivo de `audit`. */
+    private readonly scans?: ScanService,
   ) {}
 
   /** Canais do tenant, garantindo que os padrao existam. */
@@ -232,11 +255,14 @@ export class InternalChatService {
    * Dentro dela: acesso ao canal (DM alheia = NOT_FOUND) -> mensagem -> linha
    * do anexo -> arquivo em disco com o `id` da linha. Se o disco falhar, a
    * transacao desfaz tudo: nada de mensagem com anexo sem arquivo.
+   *
+   * Com `scanId` (CRMLAB-216, D-346) o arquivo e a foto da fila Digitalizacoes,
+   * que sai da fila na MESMA transacao: recusa ou corrida perdida nao a consome.
    */
   async sendAttachment(
     ctx: TenantContext,
     channelId: string,
-    dto: CreateInternalAttachmentRequest,
+    dto: SendInternalAttachmentBody,
   ): Promise<InternalMessage> {
     assertLabMember(ctx);
     const content = (dto.content ?? '').trim();
@@ -245,29 +271,16 @@ export class InternalChatService {
         fields: { content: 'Conteudo ate 4000 caracteres' },
       });
     }
-    assertOutboundMimeAllowed(dto.mimeType);
-    const raw = Buffer.from(dto.contentBase64, 'base64');
-    if (raw.byteLength === 0 || raw.byteLength > MAX_MEDIA_BYTES) {
-      throw new BusinessError('MEDIA_TOO_LARGE', { byteSize: raw.byteLength, max: MAX_MEDIA_BYTES });
-    }
-    // Divergente do tipo declarado e recusado (como na visita, CRMLAB-88), nao
-    // rebaixado em silencio: quem esta na tela fica sabendo (D-271 item 4).
-    const resolvedMime = await resolveStoredMimeType(dto.mimeType, raw);
-    if (resolvedMime === FALLBACK_MEDIA_MIME_TYPE) {
-      throw new BusinessError('VALIDATION_ERROR', {
-        fields: { mimeType: 'O conteúdo do arquivo não corresponde ao tipo informado' },
-      });
-    }
-    // Imagem vira JPEG como no Atendimento (CRMLAB-128, D-291).
-    const { buffer, mimeType, fileName } = await convertImageToJpeg({
-      buffer: raw,
-      mimeType: resolvedMime,
-      fileName: dto.fileName.trim(),
-    });
+    const scanId = 'scanId' in dto ? dto.scanId : null;
+    const { buffer, mimeType, fileName } =
+      'scanId' in dto
+        ? await this.requireScans().prepareForAttachment(ctx, dto.scanId)
+        : await prepareUpload(dto);
 
     const message = await this.db.withTenant(ctx.tenantId, async (tx) => {
       const channel = await chatRepo.findChannelById(tx, channelId, ctx.userId);
       if (!channel) throw notFound({ resource: 'channel', id: channelId });
+      if (scanId !== null) await this.requireScans().consumeIn(tx, scanId);
 
       const inserted = await chatRepo.insertMessage(tx, {
         tenantId: ctx.tenantId,
@@ -289,6 +302,7 @@ export class InternalChatService {
       if (!withAttachment) throw new Error('Mensagem interna recem-inserida nao encontrada');
       return withAttachment;
     });
+    if (scanId !== null) await this.requireScans().removeFile(ctx.tenantId, scanId);
 
     // Depois do commit e so com ids (D-271 item 6): o evento vai para o tenant
     // inteiro, e o nome do arquivo de uma DM nao pode chegar a quem nao participa.
@@ -297,6 +311,11 @@ export class InternalChatService {
       messageId: message.id,
     });
     return message;
+  }
+
+  private requireScans(): ScanService {
+    if (!this.scans) throw new Error('InternalChatService sem ScanService: anexo com scanId indisponivel');
+    return this.scans;
   }
 
   /**
@@ -510,6 +529,7 @@ export function createInternalChatService(
   db: DbClient,
   wsHub: WsHub,
   audit?: AuditService,
+  scans?: ScanService,
 ): InternalChatService {
-  return new InternalChatService(db, wsHub, audit);
+  return new InternalChatService(db, wsHub, audit, scans);
 }

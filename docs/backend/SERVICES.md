@@ -465,8 +465,8 @@ interface InternalChatService {
   /** D-101: get-or-create idempotente da DM com otherUserId. Mesmo par → mesmo canal sempre. */
   getOrCreateDirectChannel(ctx: TenantContext, otherUserId: string): Promise<Channel>;
 
-  /** CRMLAB-101 (D-271): mensagem com um arquivo (texto opcional). */
-  sendAttachment(ctx: TenantContext, channelId: string, dto: CreateInternalAttachmentRequest): Promise<InternalMessage>;
+  /** CRMLAB-101 (D-271): mensagem com um arquivo (texto opcional); `scanId` no lugar do arquivo (D-346). */
+  sendAttachment(ctx: TenantContext, channelId: string, dto: SendInternalAttachmentBody): Promise<InternalMessage>;
 
   /** CRMLAB-101 (D-271): bytes + nome original + MIME, só para quem vê o canal. */
   readAttachment(ctx: TenantContext, channelId: string, attachmentId: string): Promise<{ buffer: Buffer; mimeType: string; fileName: string }>;
@@ -519,6 +519,10 @@ interface InternalChatService {
   (falha de disco desfaz tudo). Emite `internal_chat.new_message` (só ids) depois do commit.
   `readAttachment` exige o mesmo acesso ao canal e que o anexo seja de uma mensagem DESTE canal;
   arquivo fora do disco → `NOT_FOUND` com log. Sem audit log (mensagem do chat não é auditada)
+- **Anexo com `scanId` (CRMLAB-216, D-346):** `ScanService.prepareForAttachment` lê a foto sem tirá-la da
+  fila (já validada e em JPEG, não reconverte). Na mesma transação do canal + mensagem + anexo,
+  `ScanService.consumeIn(tx, id)` faz o `DELETE ... RETURNING`; sem linha → `NOT_FOUND scan_not_found` e
+  tudo é desfeito. O arquivo da fila é apagado depois do commit (`removeFile`)
 - **Editar / apagar para todos (CRMLAB-117, D-282):** `editByAuthor`/`deleteByAuthor` conferem o
   canal (`findChannelById` com o usuário — DM alheia é `NOT_FOUND`), travam a linha (`FOR
   UPDATE`), exigem que a mensagem seja DESTE canal e aplicam `internalMessageAuthorActionBlock`
@@ -2368,6 +2372,10 @@ class ScanService {
   prepareForAttachment(ctx: TenantContext, id: string): Promise<PreparedMedia>;
   /** Fase 2: DELETE ... RETURNING + INSERT em message_media + arquivo da mídia, numa transação só. */
   consumeAsMedia(ctx: TenantContext, id: string, prepared: PreparedMedia): Promise<StoredMedia>;
+  /** Chat interno (D-346): tira a foto da fila na transação de quem chama; já usada/vencida → scan_not_found. */
+  consumeIn(tx: DbTx, id: string): Promise<void>;
+  /** Apaga o arquivo da fila DEPOIS do commit de `consumeIn` (falha vira log). */
+  removeFile(tenantId: string, id: string): Promise<void>;
   /** Agendador (main.ts, 30 min). Lista os tenants com vencidas (withoutTenant) e apaga um por vez. */
   expireDue(): Promise<void>;
 }

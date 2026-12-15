@@ -888,6 +888,12 @@ nunca "sem permissão" (não vazar existência).
 - Na mensagem: imagem vira miniatura (busca autenticada) que abre no `ImageLightbox`; qualquer
   outro tipo vira `DocumentCard` (ícone do tipo, nome, tamanho) e baixa com o nome original
 - Os outros membros veem pelo `internal_chat.new_message` de sempre (a lista recarrega)
+- **Digitalizações (CRMLAB-216, D-346):** o clipe ganha **"Digitalizações"** (ícone de câmera), abaixo de
+  "Documento", para todos os papéis do chat interno. Abre o mesmo `ScanPicker` do atendimento (§2), com a
+  fila do laboratório; "Usar (n)" leva as fotos para a prévia, com legenda por foto, e Enviar manda
+  `scanId` no canal/DM aberto. A foto sai da fila e fica no chat sem prazo, como miniatura. O seletor
+  fica preso ao canal em que abriu. Foto já usada ou vencida (`NOT_FOUND scan_not_found`): toast "Essa
+  foto já foi usada ou venceu" e as outras seguem
 
 ### Recado de voz e fechar conversa (CRMLAB-109)
 

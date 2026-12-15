@@ -57,6 +57,15 @@ CREATE POLICY tenant_isolation ON conversations
   recusa (destroi o socket, sem completar o handshake) qualquer origin fora da lista, ANTES de
   olhar o cookie.
 
+### Fila Digitalizações: quem lê e quem usa (D-327, D-346)
+
+- Leem, usam e descartam a fila **todos os papéis do laboratório** (attendant, representative, manager,
+  admin), sempre só a do próprio tenant (`withTenant` + RLS). `platform_operator` → `FORBIDDEN`.
+- O clipe do Chat Interno (CRMLAB-216) usa essa mesma permissão; não abre rota nem papel novo.
+- No envio pelo chat, o acesso ao canal/DM é conferido na mesma transação que tira a foto da fila: quem
+  não vê o canal recebe `NOT_FOUND` e a foto não é consumida. Daí em diante o arquivo segue a regra do
+  anexo do chat (D-271): em DM, só os dois participantes baixam.
+
 ### Dispositivo de captura (CRMLAB-184, D-327)
 
 A **única credencial que não é de usuário**: o celular da recepção pareado para `/digitalizar`.

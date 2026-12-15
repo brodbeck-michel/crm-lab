@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-09 (CRMLAB-213: mensagem de busca ativa pelo WhatsApp)
+**Última atualização:** 2026-12-15 (CRMLAB-216: Digitalizações no clipe do Chat Interno)
 
 ---
 
@@ -4566,6 +4566,12 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### 🔄 CRMLAB-216 — Digitalizações no clipe do Chat Interno (2026-12-15, em desenvolvimento)
+
+Branch `feature/CRMLAB-216-digitalizacoes-chat-interno` (D-346). O clipe do Chat Interno ganha
+"Digitalizações": mesmo `ScanPicker` do Atendimento, envio com `scanId`, foto sai da fila e fica no chat
+sem prazo. Sem migração e sem permissão nova (os papéis do chat já leem `/scans`).
 
 ### ✅ CRMLAB-215 — npm audit high: unzipper (Zip Slip) via exceljs (2026-12-10)
 

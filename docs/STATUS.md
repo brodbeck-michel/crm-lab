@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-15 (CRMLAB-216: Digitalizações no clipe do Chat Interno)
+**Última atualização:** 2026-12-17 (CRMLAB-219: "Visita" no registro manual da ficha do médico)
 
 ---
 
@@ -4242,6 +4242,14 @@ loga `whatsapp.inbound_unsupported` (`type`, `subtype` = `unsupported.type`, `ex
 (`view_once`, `poll`/`poll_creation`, `edit`, `revoke`), o aviso diz o que foi; senão segue o genérico.
 API_CONTRACTS (tabela do webhook da Meta) atualizada. Testes: `crmlab139-webhook-meta.spec.ts` (+2).
 
+### 🔄 CRMLAB-220 — Cloud API: álbum de fotos não gera mais aviso falso (2026-12-17, em desenvolvimento)
+
+Branch `fix/CRMLAB-220-aviso-album`. A Meta manda `unsupported` com `unsupported.type = album` e, ~3 s
+depois, cada foto em mensagem própria. O aviso genérico fazia parecer que algo se perdeu (no Santé, 56
+dos 73 avisos desde 18/11 tinham 2+ fotos em até 30 s). `cloudApiContentOf` devolve `null` para `album`,
+mantendo o log; os outros tipos seguem com aviso. Avisos antigos não mudam. Se nenhuma foto do álbum
+chegar, só o log mostra. Sem migração. Falta: PR, hml e validação.
+
 ### ✅ CRMLAB-184 (complemento) — tela Digitalizações `/scans` no trilho (2026-11-23)
 
 Branch `feature/CRMLAB-184-tela-digitalizacoes`. A fila só aparecia no clipe do Composer; agora tem tela
@@ -4566,6 +4574,14 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### 🔄 CRMLAB-219 — "Visita" ao registrar interação na ficha do médico (2026-12-17, em desenvolvimento)
+
+Branch `feature/CRMLAB-219-visita-registro-manual` (D-347). O Tipo do registro manual ganha "Visita": só
+anotação na ficha, sem criar visita na Agenda e sem contar no Relatório de Visitação.
+- **Banco:** migração 080 troca o `CHECK` de `doctor_interactions.type`; nenhuma linha muda.
+- **UI:** título "Visita (registro manual)"; o filtro "Visitas" traz as da Agenda e as manuais.
+- **Falta:** validação em hml.
 
 ### 🔄 CRMLAB-218 — Novas tentativas no download da mídia recebida da Meta (2026-12-17, em desenvolvimento)
 

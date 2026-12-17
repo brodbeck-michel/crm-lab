@@ -1722,6 +1722,7 @@ entram como `messageType: "text"`, sem `attachmentUrl`:
 | `unsupported` e tipos novos | aviso `[Recebido pela API oficial: um tipo de mensagem que o CRM ainda não mostra. …]`; se a Meta informar `unsupported.type` conhecido (`view_once`, `poll`/`poll_creation`, `edit`, `revoke`), o aviso diz o que foi (CRMLAB-183). Sempre loga `whatsapp.inbound_unsupported` com `type`, `subtype`, `externalId` e `errors[]` (`code`, `title`, `details`) — sem conteúdo nem telefone |
 | `reaction` | **não é fala:** aplica/remove a reação do paciente na mensagem (D-222); alvo desconhecido → ignorado com log |
 | `system`, `request_welcome`, `ephemeral` | ignorados (não viram fala nem reabrem conversa) |
+| `unsupported` com `unsupported.type = album` | não vira fala (CRMLAB-220): a Meta manda cada foto do álbum em mensagem própria, segundos depois, e são elas que abrem a conversa e a janela de 24 h. Só o log `whatsapp.inbound_unsupported`. `unknown` e os demais seguem com o aviso acima |
 
 **Download da mídia (D-314):** `GET /{media_id}` e `GET url`, com o Bearer do laboratório, 10 s por
 chamada; o token só vai para `https` da Meta (`graph.facebook.com`, `*.fbsbx.com`, `*.whatsapp.net`,
@@ -6849,7 +6850,8 @@ Médico de outro tenant, inexistente, ou registro de **outro médico** no caminh
   "updatedAt": "2026-10-03T17:32:10.000Z"
 }
 ```
-`type`: `ligacao` · `email` · `whatsapp`. `updatedBy: null` = nunca editado.
+`type`: `ligacao` · `email` · `whatsapp` · `visita` (D-347: visita registrada à mão; não é uma
+`Visit` da Agenda e não conta no relatório de visitação). `updatedBy: null` = nunca editado.
 
 #### GET /doctors/:id/timeline
 
@@ -6891,7 +6893,8 @@ Médico de outro tenant, inexistente, ou registro de **outro médico** no caminh
 
 **Feed (CRMLAB-192, D-332)** — campos novos, todos sempre presentes:
 - `?types=visita,ligacao` — filtro por tipo: um ou mais de `visita` · `ligacao` · `email` ·
-  `whatsapp`, separados por vírgula (`DOCTOR_TIMELINE_FILTERS`). Ausente = tudo. Valor fora da lista
+  `whatsapp`, separados por vírgula (`DOCTOR_TIMELINE_FILTERS`). `visita` traz as da Agenda
+  (`kind: "visit"`) **e** os registros manuais de tipo `visita` (D-347). Ausente = tudo. Valor fora da lista
   → `VALIDATION_ERROR` (`fields.types`). Aplicado no SQL antes do cursor; o cursor de uma página só
   vale com o mesmo filtro.
 - Na visita: `report` (`{ presented, doctorFeedback, objections }`, o `VisitReport` inteiro),

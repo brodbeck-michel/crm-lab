@@ -8254,3 +8254,17 @@ documento a um colega, a pessoa tinha de baixar a foto e anexar de novo no chat 
    prazo**: não segue os 2 dias da fila.
 **Impacto:** sem migração. API_CONTRACTS §3b e §15.3, PAGES §9, SECURITY.md, SERVICES §7 e §36,
 COMPONENTS (`ScanPicker` passa a `components/conversation/`, usado em duas telas).
+
+### D-347: "Visita" como tipo de registro manual na ficha do médico (CRMLAB-219)
+**Contexto:** "Registrar interação" só oferecia ligação, e-mail e WhatsApp, e a equipe queria anotar
+também a visita. A ficha já mostra as visitas da Agenda (`doctor_visits`), que têm check-in/out.
+**Decisão:** (Michel, 17/12/2026, opção A)
+1. `doctor_interactions.type` aceita `visita` (migração 080, só o `CHECK`).
+2. É **anotação na ficha**: não cria visita na Agenda e **não conta no Relatório de Visitação** (a
+   D-333 não muda). "Realizada" continua nascendo só do check-out (D-258).
+3. Na linha do tempo o título é **"Visita (registro manual)"**, para não confundir com a da Agenda.
+4. O filtro **"Visitas"** traz as duas (`?types=visita`), sem opção repetida.
+**Alternativa descartada:** criar uma visita já realizada a partir do registro, contando no relatório.
+**Impacto:** migração 080; `shared/types/doctor-timeline.types.ts`; `DoctorProfile.tsx`; testes da
+linha do tempo, do feed, da ficha e da migração. SCHEMA §38, API_CONTRACTS §13, BUSINESS_RULES §15,
+SERVICES §32, PAGES §22b.

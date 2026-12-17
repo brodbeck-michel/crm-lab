@@ -503,6 +503,53 @@ describe('POST /webhooks/whatsapp/:tenant — mensagens e status na mesma URL', 
     expect(contents.some((c) => c?.includes('tipo de mensagem que o CRM ainda não mostra'))).toBe(true);
   });
 
+  it('CRMLAB-220: álbum não vira fala; as fotos abrem a conversa e contam como não lidas', async () => {
+    const tenant = await lab('lab-a');
+    const info = vi.spyOn(logger, 'info');
+    const album = metaNotice(
+      typed('unsupported', { id: 'wamid.ALBUM', unsupported: { type: 'album' }, errors: [{ code: 131051 }] }),
+    );
+    const conversations = () =>
+      query<{ unread_count: number }>('SELECT unread_count FROM conversations WHERE tenant_id = $1', [tenant.id]);
+    // Reentrega incluída: nem mensagem, nem conversa.
+    await post('lab-a', album);
+    await post('lab-a', album);
+    expect(await patientMessages(tenant.id)).toHaveLength(0);
+    expect(await conversations()).toHaveLength(0);
+    const logged = info.mock.calls.filter(([msg]) => msg === 'whatsapp.inbound_unsupported');
+    expect(logged).toHaveLength(2);
+    expect(logged[0]?.[1]).toMatchObject({ type: 'unsupported', subtype: 'album', externalId: 'wamid.ALBUM' });
+
+    await post('lab-a', metaNotice(typed('image', { id: 'wamid.FOTO1', image: { id: 'M1', mime_type: 'image/jpeg' } })));
+    await post('lab-a', metaNotice(typed('image', { id: 'wamid.FOTO2', image: { id: 'M2', mime_type: 'image/jpeg' } })));
+    const rows = await patientMessages(tenant.id);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.received_via === 'cloud_api')).toBe(true);
+    expect(rows.some((row) => row.content?.includes('tipo de mensagem que o CRM'))).toBe(false);
+    expect(await conversations()).toEqual([{ unread_count: 2 }]);
+    info.mockRestore();
+  });
+
+  it('CRMLAB-220: no mesmo lote, o álbum some e o resto entra; "unknown" segue com aviso', async () => {
+    const tenant = await lab('lab-a');
+    const from = '5548999991234';
+    await post(
+      'lab-a',
+      metaNotice({
+        contacts: [{ wa_id: from, profile: { name: 'Joao' } }],
+        messages: [
+          { id: 'wamid.L1', from, timestamp: '1730880000', type: 'unsupported', unsupported: { type: 'album' } },
+          { id: 'wamid.L2', from, timestamp: '1730880001', type: 'text', text: { body: 'segue o pedido' } },
+          { id: 'wamid.L3', from, timestamp: '1730880002', type: 'unsupported', unsupported: { type: 'unknown' } },
+        ],
+      }),
+    );
+    const contents = (await patientMessages(tenant.id)).map((row) => row.content);
+    expect(contents).toHaveLength(2);
+    expect(contents).toContain('segue o pedido');
+    expect(contents.some((c) => c?.includes('tipo de mensagem que o CRM ainda não mostra'))).toBe(true);
+  });
+
   it('botão de modelo, lista, botão interativo, localização e contato viram texto legível', async () => {
     const tenant = await lab('lab-a');
     const cases: Array<[string, Record<string, unknown>, string]> = [

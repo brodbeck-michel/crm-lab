@@ -224,6 +224,18 @@ describe('filtro por tipo', () => {
     expect(await kinds('?types=')).toEqual(['visita', 'whatsapp', 'ligacao', 'email']);
   });
 
+  it('`visita` junta as da Agenda e as registradas à mão, paginando sem repetir (D-347)', async () => {
+    const manual = await insertInteraction(tenantA.id, doctorA, 'visita', '2026-10-05T12:00:00Z', repA.id);
+    const first = await timeline(managerA, doctorA, '?types=visita&limit=1');
+    const second = await timeline(managerA, doctorA, `?types=visita&limit=1&cursor=${first.nextCursor ?? ''}`);
+    expect([...first.items, ...second.items].map((item) => [item.kind, item.id])).toEqual([
+      ['visit', visitA],
+      ['interaction', manual],
+    ]);
+    expect(second.nextCursor).toBeNull();
+    expect((await timeline(managerA, doctorA, '?types=ligacao')).items.map((item) => item.id)).toEqual([interactionA]);
+  });
+
   it('pagina por cursor dentro do filtro sem repetir nem pular', async () => {
     const first = await timeline(managerA, doctorA, '?types=whatsapp,ligacao,email&limit=2');
     expect(first.items).toHaveLength(2);
@@ -248,8 +260,9 @@ describe('filtro por tipo', () => {
   });
 
   it('timelineFilter: ausente = tudo; lista = só o que veio', () => {
-    expect(timelineFilter(undefined)).toEqual({ visits: true, interactionTypes: ['ligacao', 'email', 'whatsapp'] });
+    expect(timelineFilter(undefined)).toEqual({ visits: true, interactionTypes: ['ligacao', 'email', 'whatsapp', 'visita'] });
     expect(timelineFilter(['email'])).toEqual({ visits: false, interactionTypes: ['email'] });
+    expect(timelineFilter(['visita'])).toEqual({ visits: true, interactionTypes: ['visita'] });
   });
 });
 

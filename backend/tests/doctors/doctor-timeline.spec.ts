@@ -306,9 +306,33 @@ describe('registro manual', () => {
     });
   });
 
+  it('visita manual (D-347): cria, edita e exclui sem criar visita na Agenda', async () => {
+    const countVisits = async () =>
+      (await db.withoutTenant((tx) => tx.query<{ n: number }>('SELECT COUNT(*)::int AS n FROM doctor_visits'))).rows[0]?.n;
+    const visitsBefore = await countVisits();
+
+    const created = await createInteraction(repA, doctorA, {
+      type: 'visita',
+      occurredAt: '2026-10-01T12:00:00.000Z',
+      description: 'Passei no consultório',
+    });
+    expect(created.type).toBe('visita');
+    expect(await countVisits()).toBe(visitsBefore);
+
+    const edited = await app.agent
+      .patch(interactionPath(doctorA, created.id))
+      .set(app.auth(repA))
+      .send({ description: 'Passei no consultório à tarde' });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({ type: 'visita', description: 'Passei no consultório à tarde' });
+
+    const removed = await app.agent.delete(interactionPath(doctorA, created.id)).set(app.auth(repA));
+    expect(removed.status).toBe(204);
+  });
+
   it('valida tipo, data e descricao', async () => {
     const casos: Array<[Record<string, unknown>, string]> = [
-      [{ type: 'visita', occurredAt: '2026-10-01T12:00:00Z', description: 'x' }, 'type'],
+      [{ type: 'sms', occurredAt: '2026-10-01T12:00:00Z', description: 'x' }, 'type'],
       [{ type: 'ligacao', occurredAt: 'ontem', description: 'x' }, 'occurredAt'],
       [{ type: 'ligacao', occurredAt: '2026-10-01T12:00:00Z', description: '   ' }, 'description'],
       [{ type: 'ligacao', occurredAt: '2026-10-01T12:00:00Z' }, 'description'],

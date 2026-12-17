@@ -1632,6 +1632,9 @@ function cloudApiContentOf(message: Record<string, unknown>): {
   });
   const subtype = asString(asRecord(message.unsupported)?.type);
   logger.info('whatsapp.inbound_unsupported', { type, subtype, externalId: asString(message.id), errors });
+  // Album (CRMLAB-220): a Meta avisa o conjunto e entrega cada foto numa mensagem
+  // propria logo depois. O aviso faria a atendente procurar algo que ja chegou.
+  if (type === 'unsupported' && subtype === 'album') return null;
   const what = (subtype && CLOUD_UNSUPPORTED_LABEL[subtype]) ?? 'um tipo de mensagem que o CRM ainda não mostra';
   return text(`[Recebido pela API oficial: ${what}. Se precisar, peça ao paciente que descreva por texto.]`);
 }

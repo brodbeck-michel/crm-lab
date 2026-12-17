@@ -2,7 +2,7 @@
  * DoctorInteractionService — SERVICES.md §32 (CRMLAB-89, D-261).
  *
  * Dono de `doctor_interactions` (registros lancados a mao na ficha do medico:
- * ligacao, e-mail, WhatsApp) e da leitura da linha do tempo do medico, que
+ * ligacao, e-mail, WhatsApp, visita) e da leitura da linha do tempo do medico, que
  * junta esses registros com as visitas (`doctor_visits`).
  *
  * Regras (D-261):
@@ -128,7 +128,10 @@ function clampLimit(value: number | undefined): number {
   return Math.min(Math.max(Math.trunc(value), 1), DOCTOR_TIMELINE_MAX_LIMIT);
 }
 
-/** Filtro do fio -> o que o repositorio aplica. Ausente/vazio = tudo. */
+/**
+ * Filtro do fio -> o que o repositorio aplica. Ausente/vazio = tudo.
+ * `visita` liga os dois lados: as da Agenda e as registradas a mao (D-347).
+ */
 export function timelineFilter(types: DoctorTimelineFilter[] | undefined): TimelineFilter {
   if (types === undefined || types.length === 0) {
     return { visits: true, interactionTypes: [...DOCTOR_INTERACTION_TYPES] };

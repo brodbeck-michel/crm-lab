@@ -1024,7 +1024,7 @@ Quarto e último card do épico CRMLAB-85. A ficha do médico mostra o históric
 interações com ele, com autor e data.
 
 - **O que entra:** as **visitas** do médico (qualquer status, inclusive as agendadas no futuro) e
-  os **registros lançados à mão**: ligação, e-mail ou WhatsApp, com data/hora, autor e descrição.
+  os **registros lançados à mão**: ligação, e-mail, WhatsApp ou visita, com data/hora, autor e descrição.
   **Não** puxa as conversas do WhatsApp do CRM: não existe ligação conversa ↔ médico (resposta 8).
 - **Ordem:** do mais novo para o mais antigo, carregando mais sob demanda. A visita entra pela hora
   do check-in (o que aconteceu) ou, sem check-in, pela data prevista.
@@ -1052,7 +1052,10 @@ interações com ele, com autor e data.
   caracteres; no máximo 100 por item. **Só o autor edita** (aparece "editado"); **o autor e o admin
   excluem** — o gestor não exclui comentário de colega. Excluir apaga de verdade (texto no audit);
   excluir um registro manual leva os comentários dele. Audit `create_/update_/delete_doctor_timeline_comment`.
-- **Filtro por tipo:** Tudo, Visitas, Ligações, WhatsApp ou E-mail. O filtro é do servidor: a lista
+- **Visita registrada à mão (D-347):** é só anotação na ficha, com o título "Visita (registro
+  manual)". Não entra na Agenda nem no Relatório de Visitação: o médico continua em "sem visita" até
+  ter uma visita da Agenda **realizada**.
+- **Filtro por tipo:** Tudo, Visitas (da Agenda e registradas à mão), Ligações, WhatsApp ou E-mail. O filtro é do servidor: a lista
   filtrada continua carregando mais sem pular item.
 
 ---

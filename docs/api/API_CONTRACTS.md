@@ -1722,6 +1722,7 @@ entram como `messageType: "text"`, sem `attachmentUrl`:
 | `unsupported` e tipos novos | aviso `[Recebido pela API oficial: um tipo de mensagem que o CRM ainda não mostra. …]`; se a Meta informar `unsupported.type` conhecido (`view_once`, `poll`/`poll_creation`, `edit`, `revoke`), o aviso diz o que foi (CRMLAB-183). Sempre loga `whatsapp.inbound_unsupported` com `type`, `subtype`, `externalId` e `errors[]` (`code`, `title`, `details`) — sem conteúdo nem telefone |
 | `reaction` | **não é fala:** aplica/remove a reação do paciente na mensagem (D-222); alvo desconhecido → ignorado com log |
 | `system`, `request_welcome`, `ephemeral` | ignorados (não viram fala nem reabrem conversa) |
+| `unsupported` com `unsupported.type = album` | não vira fala (CRMLAB-220): a Meta manda cada foto do álbum em mensagem própria, segundos depois, e são elas que abrem a conversa e a janela de 24 h. Só o log `whatsapp.inbound_unsupported`. `unknown` e os demais seguem com o aviso acima |
 
 **Download da mídia (D-314):** `GET /{media_id}` e `GET url`, com o Bearer do laboratório, 10 s por
 chamada; o token só vai para `https` da Meta (`graph.facebook.com`, `*.fbsbx.com`, `*.whatsapp.net`,

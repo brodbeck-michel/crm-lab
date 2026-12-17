@@ -363,13 +363,55 @@ export interface DownloadedMedia {
 }
 
 /** Motivo de download que nao deu certo — vai para o log, sem PII (D-314 item 5). */
-export type MediaDownloadFailure = 'too_large' | 'http_error' | 'host_not_allowed' | 'bad_response' | 'timeout';
+export type MediaDownloadFailure =
+  | 'too_large'
+  | 'http_error'
+  | 'network_error'
+  | 'host_not_allowed'
+  | 'bad_response'
+  | 'timeout';
+
+/** Onde o download parou: `info` = `GET /{media_id}` (link); `file` = o arquivo (CRMLAB-218). */
+export type MediaDownloadStep = 'info' | 'file';
+
+/** Contexto da falha para o log — nunca leva token, link nem telefone. */
+export interface MediaDownloadErrorDetails {
+  step?: MediaDownloadStep;
+  httpStatus?: number;
+  /** Codigo do erro de rede (`EAI_AGAIN`, `ECONNRESET`...). */
+  networkCode?: string;
+}
 
 export class MediaDownloadError extends Error {
-  constructor(readonly reason: MediaDownloadFailure) {
+  constructor(
+    readonly reason: MediaDownloadFailure,
+    readonly details: MediaDownloadErrorDetails = {},
+  ) {
     super(`download de midia da Meta falhou: ${reason}`);
     this.name = 'MediaDownloadError';
   }
+}
+
+/**
+ * Falha passageira, que vale repetir (CRMLAB-218, D-314 item 5): rede/DNS,
+ * timeout, 429, 5xx e 404 do ARQUIVO (a Meta manda pedir um link novo). Recusa
+ * da Meta (401/403), tamanho e host fora da lista dariam o mesmo resultado.
+ */
+function isTransientMediaFailure(error: MediaDownloadError): boolean {
+  if (error.reason === 'network_error' || error.reason === 'timeout') return true;
+  if (error.reason !== 'http_error') return false;
+  const { httpStatus, step } = error.details;
+  if (httpStatus === undefined) return false;
+  return httpStatus === 429 || httpStatus >= 500 || (httpStatus === 404 && step === 'file');
+}
+
+/** Codigo do erro de rede: o undici embrulha a causa (`TypeError: fetch failed`). Sem `message`, que traz o host. */
+function networkErrorCode(error: unknown): string {
+  for (let current = error, depth = 0; current instanceof Error && depth < 4; current = current.cause, depth += 1) {
+    const code = (current as NodeJS.ErrnoException).code;
+    if (typeof code === 'string' && /^[A-Z0-9_]+$/.test(code)) return code;
+  }
+  return 'UNKNOWN';
 }
 
 /**
@@ -429,9 +471,10 @@ export interface WhatsAppDriver {
   /**
    * Baixa a midia RECEBIDA pela Cloud API (CRMLAB-140, D-314 item 4). OPCIONAL:
    * driver sem o metodo (mock) faz o webhook usar o aviso de texto. Lanca
-   * `MediaDownloadError` com o motivo.
+   * `MediaDownloadError` com o motivo. `budgetMs` = tempo que resta para esta
+   * tentativa (CRMLAB-218): encurta o timeout de cada chamada.
    */
-  downloadMedia?(credentials: WhatsAppCredentials, mediaId: string): Promise<DownloadedMedia>;
+  downloadMedia?(credentials: WhatsAppCredentials, mediaId: string, budgetMs?: number): Promise<DownloadedMedia>;
   /**
    * Reacao com emoji (D-222); `''` remove. OPCIONAL: driver sem suporte faz o
    * `WhatsAppService.sendReaction` lancar, e a API responde `MESSAGE_SEND_FAILED`.
@@ -729,6 +772,18 @@ export class MockWhatsAppDriver implements WhatsAppDriver {
  * instabilidade de rede prendia o handler ate o socket TCP morrer.
  */
 export const META_TIMEOUT_MS = 10_000;
+
+/**
+ * Download da midia recebida (CRMLAB-218, D-314 item 5). Roda dentro do
+ * webhook: o teto de 20 s e para TODAS as tentativas juntas — o mesmo pior caso
+ * de antes (2 chamadas de 10 s numa tentativa so).
+ */
+export const INBOUND_MEDIA_BUDGET_MS = 20_000;
+export const INBOUND_MEDIA_ATTEMPTS = 3;
+/** Espera antes da 2a e da 3a tentativa. */
+const INBOUND_MEDIA_BACKOFF_MS = [500, 1_500];
+/** Com menos que isto sobrando, nao vale comecar outra tentativa. */
+const INBOUND_MEDIA_MIN_ATTEMPT_MS = 1_000;
 /** Upload de anexo (ate 16 MB) leva mais que uma chamada de texto. */
 export const META_MEDIA_TIMEOUT_MS = 12_000;
 
@@ -983,46 +1038,60 @@ export class HttpWhatsAppDriver implements WhatsAppDriver {
    * tamanho; `GET url` com o mesmo Bearer traz o arquivo. O token so vai para
    * host da Meta (`isMetaMediaHost`). Acima de `MAX_MEDIA_BYTES` nem baixa.
    */
-  async downloadMedia(credentials: WhatsAppCredentials, mediaId: string): Promise<DownloadedMedia> {
+  async downloadMedia(
+    credentials: WhatsAppCredentials,
+    mediaId: string,
+    budgetMs: number = INBOUND_MEDIA_BUDGET_MS,
+  ): Promise<DownloadedMedia> {
+    const endsAt = Date.now() + budgetMs;
     const auth = { Authorization: `Bearer ${credentials.apiToken}` };
-    const meta = await this.timed('/media-info', async (signal) => {
+    const meta = await this.timed('info', endsAt, async (signal) => {
       const response = await fetch(`${credentials.apiUrl}/${encodeURIComponent(mediaId)}`, {
         method: 'GET',
         signal,
         headers: auth,
       });
-      if (!response.ok) throw new MediaDownloadError('http_error');
+      if (!response.ok) throw new MediaDownloadError('http_error', { step: 'info', httpStatus: response.status });
       return (await response.json()) as unknown;
     });
     const record = typeof meta === 'object' && meta !== null ? (meta as Record<string, unknown>) : {};
     const url = typeof record.url === 'string' ? record.url : null;
     const mimeType = typeof record.mime_type === 'string' ? record.mime_type : null;
     const declaredSize = typeof record.file_size === 'number' ? record.file_size : null;
-    if (!url || !mimeType) throw new MediaDownloadError('bad_response');
-    if (declaredSize !== null && declaredSize > MAX_MEDIA_BYTES) throw new MediaDownloadError('too_large');
-    if (!isMetaMediaHost(url, credentials.apiUrl)) throw new MediaDownloadError('host_not_allowed');
+    if (!url || !mimeType) throw new MediaDownloadError('bad_response', { step: 'info' });
+    if (declaredSize !== null && declaredSize > MAX_MEDIA_BYTES) {
+      throw new MediaDownloadError('too_large', { step: 'info' });
+    }
+    if (!isMetaMediaHost(url, credentials.apiUrl)) throw new MediaDownloadError('host_not_allowed', { step: 'info' });
 
-    const buffer = await this.timed('/media-file', async (signal) => {
+    const buffer = await this.timed('file', endsAt, async (signal) => {
       // `redirect: 'manual'`: um redirecionamento para fora da Meta nao leva o token.
       const response = await fetch(url, { method: 'GET', signal, headers: auth, redirect: 'manual' });
-      if (!response.ok) throw new MediaDownloadError('http_error');
+      if (!response.ok) throw new MediaDownloadError('http_error', { step: 'file', httpStatus: response.status });
       const length = Number(response.headers.get('content-length') ?? '0');
-      if (length > MAX_MEDIA_BYTES) throw new MediaDownloadError('too_large');
+      if (length > MAX_MEDIA_BYTES) throw new MediaDownloadError('too_large', { step: 'file' });
       return readCapped(response, MAX_MEDIA_BYTES);
     });
-    if (buffer.byteLength === 0) throw new MediaDownloadError('bad_response');
-    if (buffer.byteLength > MAX_MEDIA_BYTES) throw new MediaDownloadError('too_large');
+    if (buffer.byteLength === 0) throw new MediaDownloadError('bad_response', { step: 'file' });
+    if (buffer.byteLength > MAX_MEDIA_BYTES) throw new MediaDownloadError('too_large', { step: 'file' });
     return { buffer, mimeType };
   }
 
-  /** Chamada a Meta com timeout; estouro vira `MediaDownloadError('timeout')`. */
-  private async timed<T>(path: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  /** Chamada a Meta com timeout (10 s ou o que resta ate `endsAt`); qualquer falha vira `MediaDownloadError`. */
+  private async timed<T>(
+    step: MediaDownloadStep,
+    endsAt: number,
+    fn: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    const timeoutMs = Math.min(META_TIMEOUT_MS, Math.max(1, Math.floor(endsAt - Date.now())));
     try {
-      return await withGatewayTimeout({ gateway: 'meta', path, timeoutMs: META_TIMEOUT_MS }, fn);
+      return await withGatewayTimeout({ gateway: 'meta', path: `/media-${step}`, timeoutMs }, fn);
     } catch (err) {
       if (err instanceof MediaDownloadError) throw err;
-      if (err instanceof GatewayTimeoutError) throw new MediaDownloadError('timeout');
-      throw new MediaDownloadError('http_error');
+      if (err instanceof GatewayTimeoutError) throw new MediaDownloadError('timeout', { step });
+      // 200 com corpo que nao e JSON: resposta ruim, nao rede.
+      if (err instanceof SyntaxError) throw new MediaDownloadError('bad_response', { step });
+      throw new MediaDownloadError('network_error', { step, networkCode: networkErrorCode(err) });
     }
   }
 }
@@ -1307,7 +1376,7 @@ async function readCapped(response: Response, max: number): Promise<Buffer> {
     total += value.byteLength;
     if (total > max) {
       await reader.cancel();
-      throw new MediaDownloadError('too_large');
+      throw new MediaDownloadError('too_large', { step: 'file' });
     }
     chunks.push(value);
   }
@@ -1473,8 +1542,8 @@ const CLOUD_IGNORED_TYPES = new Set(['reaction', 'system', 'request_welcome', 'e
 
 function mediaNotice(label: string): string {
   return (
-    `[Recebido pela API oficial: ${label} — o anexo ainda não aparece no CRM. ` +
-    'Se precisar, peça ao paciente que descreva por texto.]'
+    `[Recebido pela API oficial: ${label} — não foi possível baixar o anexo. ` +
+    'Peça ao paciente que envie de novo.]'
   );
 }
 
@@ -1605,6 +1674,14 @@ export interface WhatsAppServiceDeps {
   now?: () => number;
   /** Conversao WebM -> OGG do recado de voz na Cloud API (CRMLAB-140); injetavel no teste. */
   convertAudio?: AudioConverter;
+  /** Espera entre as tentativas do download da midia recebida (CRMLAB-218); injetavel no teste. */
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** Falha final do download da midia recebida, pronta para o log (sem PII). */
+export interface InboundMediaFailure extends MediaDownloadErrorDetails {
+  reason: MediaDownloadFailure | 'mock';
+  attempts: number;
 }
 
 /**
@@ -1640,8 +1717,10 @@ export class WhatsAppService {
   private readonly attempts: number;
   private readonly convertAudio: AudioConverter;
   private readonly now: () => number;
+  private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(deps: WhatsAppServiceDeps) {
+    this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.now = deps.now ?? Date.now;
     this.credentials = deps.credentials;
     this.driver = deps.driver ?? createDefaultDriver();
@@ -1717,18 +1796,31 @@ export class WhatsAppService {
   /**
    * Baixa a midia recebida pela Cloud API (CRMLAB-140, D-314). `failure` =
    * motivo para o log quando nao deu (o webhook usa o aviso de texto). Mock
-   * (sem `WHATSAPP_API_URL`) nao tem de onde baixar.
+   * (sem `WHATSAPP_API_URL`) nao tem de onde baixar. Falha passageira repete
+   * (CRMLAB-218): cada tentativa pede um link novo, ate 3 vezes e 20 s no total.
    */
   async downloadInboundMedia(
     credentials: WhatsAppCredentials,
     mediaId: string,
-  ): Promise<{ media: DownloadedMedia } | { failure: MediaDownloadFailure | 'mock' }> {
+  ): Promise<{ media: DownloadedMedia; attempts: number } | { failure: InboundMediaFailure }> {
     const driver = this.driver;
-    if (credentials.apiUrl === '' || !driver.downloadMedia) return { failure: 'mock' };
-    try {
-      return { media: await driver.downloadMedia(credentials, mediaId) };
-    } catch (err) {
-      return { failure: err instanceof MediaDownloadError ? err.reason : 'http_error' };
+    if (credentials.apiUrl === '' || !driver.downloadMedia) return { failure: { reason: 'mock', attempts: 0 } };
+    const endsAt = this.now() + INBOUND_MEDIA_BUDGET_MS;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return { media: await driver.downloadMedia(credentials, mediaId, endsAt - this.now()), attempts: attempt };
+      } catch (err) {
+        const error =
+          err instanceof MediaDownloadError
+            ? err
+            : new MediaDownloadError('network_error', { networkCode: networkErrorCode(err) });
+        const delay = INBOUND_MEDIA_BACKOFF_MS[attempt - 1] ?? 0;
+        const outOfTime = this.now() + delay + INBOUND_MEDIA_MIN_ATTEMPT_MS > endsAt;
+        if (attempt >= INBOUND_MEDIA_ATTEMPTS || outOfTime || !isTransientMediaFailure(error)) {
+          return { failure: { reason: error.reason, ...error.details, attempts: attempt } };
+        }
+        await this.sleep(delay);
+      }
     }
   }
 

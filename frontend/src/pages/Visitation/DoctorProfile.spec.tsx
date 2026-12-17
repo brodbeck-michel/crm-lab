@@ -376,6 +376,45 @@ describe('DoctorProfile (/visitation/doctors/:id)', () => {
     });
   });
 
+  it('visita manual (D-347): opção no Tipo, rótulo próprio e filtro sem repetição', async () => {
+    const manual: DoctorTimelineInteraction = { ...ligacao, id: 'int-v', type: 'visita', description: 'Passei lá' };
+    timelineMock.mockResolvedValue(page([manual, visita]));
+    createInteractionMock.mockResolvedValue(manual);
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('Visita (registro manual)')).toBeInTheDocument();
+    expect(within(feedItems()[1] as HTMLElement).getByText('Visita')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editar registro de Visita' })).toBeInTheDocument();
+    const filtro = within(screen.getByRole('radiogroup', { name: 'Filtrar por tipo' }));
+    expect(filtro.getAllByRole('radio').map((chip) => chip.textContent)).toEqual([
+      'Tudo',
+      'Visitas',
+      'Ligações',
+      'E-mail',
+      'WhatsApp',
+    ]);
+
+    await user.click(screen.getByRole('button', { name: /Registrar interação/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const tipo = dialog.getByLabelText('Tipo');
+    expect(within(tipo).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Ligação',
+      'E-mail',
+      'WhatsApp',
+      'Visita',
+    ]);
+    await user.selectOptions(tipo, 'visita');
+    await user.type(dialog.getByLabelText('Descrição'), 'Passei lá');
+    await user.click(dialog.getByRole('button', { name: 'Registrar' }));
+    await waitFor(() =>
+      expect(createInteractionMock).toHaveBeenCalledWith(
+        'doc-1',
+        expect.objectContaining({ type: 'visita', description: 'Passei lá' }),
+      ),
+    );
+  });
+
   it('exclui só depois de confirmar', async () => {
     deleteInteractionMock.mockResolvedValue(undefined);
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);

@@ -2055,7 +2055,7 @@ VISITATION_ROLES`. Fonte: `GET /doctors/:id` e a linha do tempo de `GET /doctors
   - **Visita:** "Visita" + `Chip` do status + data/hora; "Presencial · com Ana · 35 min · 2 anexos";
     motivo (cancelada/não recebeu); o trecho do relato; link **[Abrir visita]** →
     `/visitation/agenda?visit=<id>`, que abre o `Modal` "Visita" direto (§23).
-  - **Registro manual:** tipo (Ligação/E-mail/WhatsApp) + data/hora, a descrição, "Registrado por
+  - **Registro manual:** tipo (Ligação/E-mail/WhatsApp/"Visita (registro manual)", D-347) + data/hora, a descrição, "Registrado por
     X · editado por Y", e [Editar] [Excluir]. Excluir pede confirmação (`window.confirm`).
   - Vazio: "Nenhuma interação ainda".
 - **Registrar/editar interação** (`Modal`): Tipo, Data e Hora (abrem com agora; no editar, com o
@@ -2071,6 +2071,7 @@ VISITATION_ROLES`. Fonte: `GET /doctors/:id` e a linha do tempo de `GET /doctors
 - **CRMLAB-192 (D-332) — a linha do tempo vira feed** (itens em `pages/Visitation/DoctorFeed.tsx`):
   - **Filtro** acima da lista: chips de escolha única **Tudo · Visitas · Ligações · WhatsApp ·
     E-mail** (`role="radio"`); trocar recomeça a lista com `?types=`.
+    "Visitas" mostra as da Agenda e as registradas à mão (D-347).
   - **Visita:** `PersonAvatar` + nome do responsável, data/hora, finalidade (`PurposeDot` + nome) ·
     modo, `StatusBadge` (selo da Agenda). Linha "Check-in às 13:20 de 06/10 · Check-out às 13:55 de
     06/10 · 35 min" (só o que houver). **Relato** com rótulos "O que foi apresentado", "Feedback do

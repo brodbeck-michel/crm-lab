@@ -2153,7 +2153,8 @@ mesmo `doctorModule` (`doctor.routes.ts`).
 
 **Feed (CRMLAB-192, D-332):** o mesmo service passa a ser dono de `doctor_timeline_comments`
 (SCHEMA §38a, `DoctorTimelineCommentRepository`). `timeline` aceita `types` (filtro no SQL: visitas
-entram se `visita` estiver na lista; registros manuais por `type = ANY(...)`) e devolve a visita com
+entram se `visita` estiver na lista; registros manuais por `type = ANY(...)`, e `visita` traz também
+os manuais desse tipo, D-347) e devolve a visita com
 `report`, `nextVisitDate` e `attachments` (uma consulta para os anexos da página) e todo item com
 `comments` (uma consulta para os comentários da página). Comentar: `assertDoctor` (escopo D-329) +
 item do **mesmo médico** (senão `NOT_FOUND`) + teto de 100 por item. Editar só o autor; excluir o

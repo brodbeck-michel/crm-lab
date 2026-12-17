@@ -4583,6 +4583,17 @@ anotação na ficha, sem criar visita na Agenda e sem contar no Relatório de Vi
 - **UI:** título "Visita (registro manual)"; o filtro "Visitas" traz as da Agenda e as manuais.
 - **Falta:** validação em hml.
 
+### 🔄 CRMLAB-218 — Novas tentativas no download da mídia recebida da Meta (2026-12-17, em desenvolvimento)
+
+Branch `fix/CRMLAB-218-retry-midia-meta` (emenda à D-314, sem número novo). Imagem recebida pela API
+oficial se perdia quando o download falhava uma vez (16/12, timeout de DNS).
+
+- `WhatsAppService.downloadInboundMedia`: até 3 tentativas em falha passageira, teto de 20 s no total.
+- `whatsappInbound`: reentrega da mesma mensagem espera o download em curso (sem duplicar nem deixar
+  arquivo sem mensagem).
+- Log final com etapa, código, tentativas e media id; aviso novo pede o reenvio.
+- Só backend e docs; sem migração, sem mudança de API ou tela. Falta: PR, hml e validação.
+
 ### ✅ CRMLAB-216 — Digitalizações no clipe do Chat Interno (2026-12-15, validado em hml)
 
 Branch `feature/CRMLAB-216-digitalizacoes-chat-interno` (D-346). O clipe do Chat Interno ganha

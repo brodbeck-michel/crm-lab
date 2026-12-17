@@ -617,8 +617,8 @@ describe('POST /webhooks/whatsapp/:tenant — mensagens e status na mesma URL', 
     expect(rows).toHaveLength(3);
     const contents = rows.map((r) => r.content);
     expect(contents).toContain(
-      'Meu pedido médico\n\n[Recebido pela API oficial: imagem — o anexo ainda não aparece no CRM. ' +
-        'Se precisar, peça ao paciente que descreva por texto.]',
+      'Meu pedido médico\n\n[Recebido pela API oficial: imagem — não foi possível baixar o anexo. ' +
+        'Peça ao paciente que envie de novo.]',
     );
     expect(contents.some((c) => c.startsWith('[Recebido pela API oficial: áudio —'))).toBe(true);
     expect(contents.some((c) => c.startsWith('[Recebido pela API oficial: documento "pedido.pdf" —'))).toBe(true);

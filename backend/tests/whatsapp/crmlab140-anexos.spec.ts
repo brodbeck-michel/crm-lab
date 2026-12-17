@@ -15,8 +15,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeConversationModule } from '../../src/controllers/conversation.routes.js';
 import { makeWebhookModule } from '../../src/controllers/webhook.routes.js';
 import { convertAudioToOgg, FFMPEG_OGG_ARGS } from '../../src/lib/audio-to-ogg.js';
+import { logger } from '../../src/lib/logger.js';
 import { createInMemoryQueue } from '../../src/lib/queue.js';
 import {
+  INBOUND_MEDIA_BUDGET_MS,
   MediaDownloadError,
   MockWhatsAppDriver,
   WhatsAppService,
@@ -165,6 +167,7 @@ beforeEach(async () => {
     evolutionDriver: new MockWhatsAppDriver(),
     queue: createInMemoryQueue({ sleep: async () => undefined }),
     attempts: 1,
+    sleep: async () => undefined,
   });
   app = await createTestApp({
     db: await getTestDb(),
@@ -401,7 +404,156 @@ describe('mídia recebida pela Cloud API (D-314 itens 4 e 5)', () => {
     await mediaNotice(slug, { id: 'wamid.AUD1', type: 'audio', audio: { id: 'MID-AUD', mime_type: 'audio/ogg' } });
     const [row] = await patientMessages(tenant.id);
     expect(row).toMatchObject({ message_type: 'text', attachment_url: null, received_via: 'cloud_api' });
-    expect(row?.content).toContain('[Recebido pela API oficial: áudio');
+    expect(row?.content).toBe(
+      '[Recebido pela API oficial: áudio — não foi possível baixar o anexo. Peça ao paciente que envie de novo.]',
+    );
+  });
+});
+
+describe('download da mídia recebida: novas tentativas (CRMLAB-218, D-314 item 5)', () => {
+  const photo = { id: 'wamid.RETRY', type: 'image', image: { id: 'MID-RETRY', mime_type: 'application/pdf' } };
+  const ok = async (): Promise<DownloadedMedia> => ({
+    buffer: Buffer.from('%PDF-1.4 laudo'),
+    mimeType: 'application/pdf',
+  });
+  const mediaRows = (tenantId: string) =>
+    query<{ message_id: string | null }>(`SELECT message_id FROM message_media WHERE tenant_id = $1`, [tenantId]);
+
+  /** Falha com `errors` em sequência; depois baixa normalmente. */
+  function failTimes(...errors: MediaDownloadError[]): void {
+    const pending = [...errors];
+    driver.next = async () => {
+      const error = pending.shift();
+      if (error) throw error;
+      return ok();
+    };
+  }
+
+  it('falha de DNS na 1ª e sucesso na 2ª: o anexo entra normal, sem aviso', async () => {
+    const { tenant, slug } = await lab();
+    const info = vi.spyOn(logger, 'info');
+    failTimes(new MediaDownloadError('network_error', { step: 'file', networkCode: 'EAI_AGAIN' }));
+    await mediaNotice(slug, photo);
+    expect(driver.downloads).toEqual(['MID-RETRY', 'MID-RETRY']);
+    const rows = await patientMessages(tenant.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.attachment_url).toMatch(/^\/api\/v1\/media\//);
+    expect(rows[0]?.content).not.toContain('Recebido pela API oficial');
+    expect(await mediaRows(tenant.id)).toHaveLength(1);
+    expect(info).toHaveBeenCalledWith(
+      'whatsapp.inbound_media_recovered',
+      expect.objectContaining({ externalId: 'wamid.RETRY', attempts: 2 }),
+    );
+  });
+
+  it('as 3 falham: aviso de texto, sem anexo, e log com etapa, código, tentativas e media id', async () => {
+    const { tenant, slug } = await lab();
+    const warn = vi.spyOn(logger, 'warn');
+    const error = new MediaDownloadError('http_error', { step: 'file', httpStatus: 503 });
+    failTimes(error, error, error);
+    await mediaNotice(slug, photo);
+    expect(driver.downloads).toHaveLength(3);
+    const [row] = await patientMessages(tenant.id);
+    expect(row).toMatchObject({ message_type: 'text', attachment_url: null });
+    expect(await mediaRows(tenant.id)).toHaveLength(0);
+    const logged = warn.mock.calls.filter(([event]) => event === 'whatsapp.inbound_media_fallback');
+    // Igualdade exata: campo novo no log precisa passar por aqui (sem token, link ou telefone).
+    expect(logged).toEqual([
+      [
+        'whatsapp.inbound_media_fallback',
+        {
+          tenantId: tenant.id,
+          externalId: 'wamid.RETRY',
+          mediaId: 'MID-RETRY',
+          reason: 'http_error',
+          step: 'file',
+          httpStatus: 503,
+          attempts: 3,
+        },
+      ],
+    ]);
+  });
+
+  it.each([
+    ['429', new MediaDownloadError('http_error', { step: 'info', httpStatus: 429 }), 2],
+    ['500', new MediaDownloadError('http_error', { step: 'info', httpStatus: 500 }), 2],
+    ['timeout', new MediaDownloadError('timeout', { step: 'file' }), 2],
+    ['404 no arquivo (link vencido)', new MediaDownloadError('http_error', { step: 'file', httpStatus: 404 }), 2],
+    ['404 no link (media id não existe)', new MediaDownloadError('http_error', { step: 'info', httpStatus: 404 }), 1],
+    ['401', new MediaDownloadError('http_error', { step: 'info', httpStatus: 401 }), 1],
+    ['403', new MediaDownloadError('http_error', { step: 'file', httpStatus: 403 }), 1],
+    ['too_large', new MediaDownloadError('too_large', { step: 'info' }), 1],
+    ['host_not_allowed', new MediaDownloadError('host_not_allowed', { step: 'info' }), 1],
+    ['bad_response', new MediaDownloadError('bad_response', { step: 'info' }), 1],
+  ])('%s: número de downloads', async (_name, error, expected) => {
+    const { slug } = await lab();
+    failTimes(error);
+    await mediaNotice(slug, photo);
+    expect(driver.downloads).toHaveLength(expected);
+  });
+
+  it('o teto de 20 s vale para todas as tentativas juntas', async () => {
+    const tenant = await createTenant();
+    let clock = 0;
+    const budgets: number[] = [];
+    const slow = new MockWhatsAppDriver() as MockWhatsAppDriver & DownloadingDriver;
+    slow.downloadMedia = async (_credentials: WhatsAppCredentials, _mediaId: string, budgetMs = 0) => {
+      budgets.push(budgetMs);
+      clock += Math.min(10_000, budgetMs);
+      throw new MediaDownloadError('timeout', { step: 'info' });
+    };
+    const whatsapp = new WhatsAppService({
+      credentials: resolver(),
+      driver: slow,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+    });
+    const result = await whatsapp.downloadInboundMedia(await resolver().forTenant(tenant.id), 'MID');
+    expect(result).toEqual({ failure: { reason: 'timeout', step: 'info', attempts: 2 } });
+    expect(budgets).toEqual([20_000, 9_500]);
+    expect(clock).toBeLessThanOrEqual(INBOUND_MEDIA_BUDGET_MS);
+  });
+
+  it('reentrega da Meta durante as tentativas: um download, uma mensagem, um arquivo', async () => {
+    const { tenant, slug } = await lab();
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => (finish = resolve));
+    let calls = 0;
+    driver.next = async () => {
+      calls += 1;
+      if (calls === 1) {
+        await gate;
+        throw new MediaDownloadError('network_error', { step: 'file', networkCode: 'EAI_AGAIN' });
+      }
+      return ok();
+    };
+    // O supertest só envia quando alguém chama `then`.
+    const deliveries = [1, 2, 3].map(() => mediaNotice(slug, photo).then(() => undefined));
+    await vi.waitFor(() => expect(calls).toBe(1), { timeout: 15_000 });
+    // Tempo para as reentregas chegarem à espera enquanto a 1ª segue presa.
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(calls).toBe(1);
+    finish();
+    await Promise.all(deliveries);
+    expect(driver.downloads).toHaveLength(2);
+    expect(await patientMessages(tenant.id)).toHaveLength(1);
+    const media = await mediaRows(tenant.id);
+    expect(media).toHaveLength(1);
+    expect(media[0]?.message_id).not.toBeNull();
+  });
+
+  it('reentrega durante tentativas que falham todas: um aviso só', async () => {
+    const { tenant, slug } = await lab();
+    driver.next = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      throw new MediaDownloadError('timeout', { step: 'file' });
+    };
+    await Promise.all([mediaNotice(slug, photo), mediaNotice(slug, photo)]);
+    expect(driver.downloads).toHaveLength(3);
+    expect(await patientMessages(tenant.id)).toHaveLength(1);
+    expect(await mediaRows(tenant.id)).toHaveLength(0);
   });
 });
 

@@ -10,7 +10,7 @@
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_MEDIA_BYTES } from '@crm-lab/shared';
 import {
   HttpWhatsAppDriver,
@@ -71,6 +71,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
@@ -277,6 +278,45 @@ describe('HttpWhatsAppDriver.downloadMedia', () => {
     respond = () => ({ status: 200, body: { id: 'X' } });
     const bad = await new HttpWhatsAppDriver().downloadMedia(creds(), 'X').catch((err: unknown) => err);
     expect((bad as MediaDownloadError).reason).toBe('bad_response');
+  });
+
+  it('erro leva etapa e código HTTP para o log (CRMLAB-218)', async () => {
+    respond = () => ({ status: 401, body: { error: {} } });
+    const info = await new HttpWhatsAppDriver().downloadMedia(creds(), 'X').catch((err: unknown) => err);
+    expect((info as MediaDownloadError).details).toEqual({ step: 'info', httpStatus: 401 });
+    respond = (hit) =>
+      hit.url === '/v21.0/X'
+        ? { status: 200, body: { url: `${base}/file/X`, mime_type: 'image/jpeg', file_size: 10 } }
+        : { status: 404, body: {} };
+    const file = await new HttpWhatsAppDriver().downloadMedia(creds(), 'X').catch((err: unknown) => err);
+    expect((file as MediaDownloadError).details).toEqual({ step: 'file', httpStatus: 404 });
+  });
+
+  it('falha de rede: network_error só com o código, sem host na mensagem (CRMLAB-218)', async () => {
+    const refused = { ...creds(), apiUrl: 'http://127.0.0.1:1/v21.0' };
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(
+      new TypeError('fetch failed', {
+        cause: Object.assign(new Error('getaddrinfo EAI_AGAIN lookaside.fbsbx.com'), { code: 'EAI_AGAIN' }),
+      }),
+    );
+    const error = (await new HttpWhatsAppDriver().downloadMedia(refused, 'X').catch((err: unknown) => err)) as MediaDownloadError;
+    expect(error.reason).toBe('network_error');
+    expect(error.details).toEqual({ step: 'info', networkCode: 'EAI_AGAIN' });
+    expect(error.message).not.toContain('fbsbx');
+  });
+
+  it('o tempo que resta encurta o timeout da chamada (CRMLAB-218)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error));
+        }),
+    );
+    const startedAt = Date.now();
+    const error = await new HttpWhatsAppDriver().downloadMedia(creds(), 'X', 50).catch((err: unknown) => err);
+    expect((error as MediaDownloadError).reason).toBe('timeout');
+    expect((error as MediaDownloadError).details).toEqual({ step: 'info' });
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
   });
 
   it('isMetaMediaHost: https da Meta ou a origem configurada', () => {

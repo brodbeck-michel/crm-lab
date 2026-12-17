@@ -1718,15 +1718,17 @@ entram como `messageType: "text"`, sem `attachmentUrl`:
 | `interactive` | `button_reply.title` ou `list_reply.title` (` — description`, quando há) |
 | `location` | `📍 <name ou address> (<lat>, <lng>)` |
 | `contacts` | `👤 <formatted_name> (<phone>)`, separados por vírgula |
-| `image`, `audio`, `voice`, `video`, `document`, `sticker` | **baixada da Meta** (D-314): `messageType` pelo MIME gravado, `attachmentUrl = /api/v1/media/:id`, `content` = legenda ou nome do arquivo (como no QR). Se o download não der certo (mock, acima de 15 MiB, erro, timeout): legenda + aviso `[Recebido pela API oficial: <tipo> — o anexo ainda não aparece no CRM. Se precisar, peça ao paciente que descreva por texto.]`, documento com o nome entre aspas |
+| `image`, `audio`, `voice`, `video`, `document`, `sticker` | **baixada da Meta** (D-314): `messageType` pelo MIME gravado, `attachmentUrl = /api/v1/media/:id`, `content` = legenda ou nome do arquivo (como no QR). Se o download não der certo (mock, acima de 15 MiB, erro, timeout): legenda + aviso `[Recebido pela API oficial: <tipo> — não foi possível baixar o anexo. Peça ao paciente que envie de novo.]`, documento com o nome entre aspas |
 | `unsupported` e tipos novos | aviso `[Recebido pela API oficial: um tipo de mensagem que o CRM ainda não mostra. …]`; se a Meta informar `unsupported.type` conhecido (`view_once`, `poll`/`poll_creation`, `edit`, `revoke`), o aviso diz o que foi (CRMLAB-183). Sempre loga `whatsapp.inbound_unsupported` com `type`, `subtype`, `externalId` e `errors[]` (`code`, `title`, `details`) — sem conteúdo nem telefone |
 | `reaction` | **não é fala:** aplica/remove a reação do paciente na mensagem (D-222); alvo desconhecido → ignorado com log |
 | `system`, `request_welcome`, `ephemeral` | ignorados (não viram fala nem reabrem conversa) |
 
 **Download da mídia (D-314):** `GET /{media_id}` e `GET url`, com o Bearer do laboratório, 10 s por
 chamada; o token só vai para `https` da Meta (`graph.facebook.com`, `*.fbsbx.com`, `*.whatsapp.net`,
-`*.fbcdn.net`) ou para a origem de `WHATSAPP_API_URL`. Falha → aviso de texto acima (nunca perde a
-mensagem), log `whatsapp.inbound_media_fallback` com o motivo.
+`*.fbcdn.net`) ou para a origem de `WHATSAPP_API_URL`. Falha passageira (rede/DNS, timeout, 429, 5xx,
+404 do arquivo) repete até 3 vezes, no máximo 20 s no total (CRMLAB-218); reentrega nesse meio-tempo
+espera a que está em curso. Falha final → aviso de texto acima (nunca perde a mensagem), log
+`whatsapp.inbound_media_fallback` com `reason`, `step`, `httpStatus`/`networkCode`, `attempts`, `mediaId`.
 
 ### Webhook do gateway Evolution (WhatsApp QR, Onda 7 — Bloco B) — PÚBLICO
 

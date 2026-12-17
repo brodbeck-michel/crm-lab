@@ -7095,11 +7095,30 @@ claro; o card inclui o recebimento.
    15 MiB (`file_size` ou bytes), timeout (10 s por chamada), resposta de erro ou host fora da lista →
    a mensagem entra com o **aviso de texto do D-313** (com a legenda) e log
    `whatsapp.inbound_media_fallback` com o motivo (sem PII). O download roda dentro do webhook; a
-   reentrega da Meta é idempotente pelo `external_message_id`.
+   reentrega da Meta é idempotente pelo `external_message_id`. **Emendado em 17/12/2026 (CRMLAB-218,
+   abaixo):** falha passageira repete antes de cair no aviso, e o texto do aviso mudou.
 **Supera:** D-313 (fora da entrega) e o aviso de texto do D-313 como regra — ele fica só como
 fallback (item 5).
 **Impacto:** API_CONTRACTS §4 (anexo) e §2b (tabela de tipos recebidos), BUSINESS_RULES §18,
 SERVICES §35, DEPLOYMENT (ffmpeg na imagem), `shared/types/media.types.ts`.
+**Emenda de 17/12/2026 (CRMLAB-218) — novas tentativas no download recebido:** em 16/12 uma imagem do
+Santé se perdeu no mesmo segundo de um timeout de DNS para `lookaside.fbsbx.com`; o CRM tentava uma
+vez só e não guardava o media id.
+- **Até 3 tentativas** (espera de 0,5 s e 1,5 s), cada uma pedindo um link novo, quando a falha é
+  passageira: rede/DNS, timeout, 429, 5xx e 404 **do arquivo**. Não repete 401/403, 404 do link,
+  `too_large`, `host_not_allowed` nem `bad_response`.
+- **Teto de 20 s por mídia, somando todas as tentativas** (10 s por chamada, ou o que resta). A Meta
+  não publica o tempo-limite do webhook do WhatsApp, só que reentrega por até 7 dias sem o 200 (no
+  Messenger ela pede resposta em até 5 s). 20 s já era o pior caso de uma tentativa; não aumenta.
+- **Reentrega durante as tentativas** espera a entrega em curso (registro em memória por laboratório +
+  id da mensagem): um download por vez, uma mensagem, nenhum arquivo sem mensagem. Vale por processo;
+  o backend roda em um só. Com mais de um, precisaria de trava no banco ou no Redis.
+- **Log final** (`whatsapp.inbound_media_fallback`): `reason`, `step` (`info` | `file`), `httpStatus` ou
+  `networkCode`, `attempts` e `mediaId` (a Meta aceita por 7 dias). Nunca token, link ou telefone.
+  Motivo novo `network_error`, antes misturado em `http_error`. Download salvo por nova tentativa:
+  `whatsapp.inbound_media_recovered`.
+- **Aviso novo:** "[Recebido pela API oficial: imagem — não foi possível baixar o anexo. Peça ao
+  paciente que envie de novo.]". Mensagem já gravada fica com o texto antigo.
 
 ### D-315: Menu lateral enxuto e página "Cadastros" com abas (CRMLAB-143)
 **Contexto:** o administrador via 23 itens em 4 grupos. O Michel pediu para enxugar (09/11/2026),

@@ -2338,7 +2338,8 @@ interface WhatsAppUsageService {
   iPhone tocar, D-319), sobe em `/media` e envia por id — o áudio convertido sai com
   `audio.voice = true` (`OutboundMedia.voice`, D-319). Recebimento: `WhatsAppService.downloadInboundMedia(credentials, mediaId)` (driver
   `downloadMedia?`) com a lista de hosts da Meta; o webhook grava por `MediaService.storeInbound` e,
-  se falhar, usa o aviso de texto.
+  se falhar, usa o aviso de texto. Falha passageira repete até 3 vezes em 20 s no total
+  (`INBOUND_MEDIA_ATTEMPTS`, `INBOUND_MEDIA_BUDGET_MS`, CRMLAB-218); `sleep` injetável no teste.
 - **Teste:** gateway Graph fake (servidor HTTP de teste), no padrão do gateway Evolution fake (§16);
   o envio real contra a Meta é verificação manual com um número de teste.
 

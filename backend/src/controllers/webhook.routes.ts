@@ -293,8 +293,11 @@ async function storeCloudMedia(
   const tenantId = credentials.tenantId;
   const downloaded = await services.whatsapp.downloadInboundMedia(credentials, media.id);
   if ('failure' in downloaded) {
-    logger.warn('whatsapp.inbound_media_fallback', { tenantId, externalId, reason: downloaded.failure });
+    logger.warn('whatsapp.inbound_media_fallback', { tenantId, externalId, mediaId: media.id, ...downloaded.failure });
     return null;
+  }
+  if (downloaded.attempts > 1) {
+    logger.info('whatsapp.inbound_media_recovered', { tenantId, externalId, attempts: downloaded.attempts });
   }
   const mimeType = media.mimeType ?? downloaded.media.mimeType;
   const stored = await services.media.storeInbound(
@@ -307,7 +310,7 @@ async function storeCloudMedia(
     { keepFormat: media.sticker },
   );
   if (!stored) {
-    logger.warn('whatsapp.inbound_media_fallback', { tenantId, externalId, reason: 'rejected' });
+    logger.warn('whatsapp.inbound_media_fallback', { tenantId, externalId, mediaId: media.id, reason: 'rejected' });
     return null;
   }
   return stored;
@@ -443,6 +446,14 @@ function safeHandle(fn: (req: Request, res: Response) => Promise<void>): Request
 }
 
 export function whatsappInbound(services: WebhookServices, cache: CacheService): RequestHandler {
+  /**
+   * Mensagens com midia sendo baixadas agora (CRMLAB-218). A Meta reentrega
+   * quando o 200 demora: sem isto, a reentrega baixaria o mesmo arquivo em
+   * paralelo e o perdedor da corrida do INSERT deixaria midia sem mensagem.
+   * Em memoria basta: o backend e um processo so, e depois de um restart a
+   * reentrega comeca do zero.
+   */
+  const downloading = new Map<string, Promise<void>>();
   return safeHandle(async (req, res) => {
     const authenticated = await authenticate(req, services, cache);
     if (!authenticated) {
@@ -460,6 +471,14 @@ export function whatsappInbound(services: WebhookServices, cache: CacheService):
     let processed = 0;
     let rejected = 0;
     for (const dto of inbound) {
+      const key = dto.cloudMedia && dto.externalId ? `${tenantId}:${dto.externalId}` : null;
+      let release = (): void => undefined;
+      if (key) {
+        // Espera a entrega em curso; depois segue o caminho normal, que acha a
+        // mensagem gravada (ou a grava, se a primeira entrega falhou).
+        for (let current = downloading.get(key); current; current = downloading.get(key)) await current;
+        downloading.set(key, new Promise<void>((resolve) => (release = resolve)));
+      }
       // A Meta entrega LOTE. Uma mensagem ruim (telefone fora do formato,
       // por exemplo) nao pode derrubar o lote inteiro: sem este `try`, o erro
       // subiria ate `safeHandle` e as mensagens SEGUINTES — validas — seriam
@@ -504,6 +523,9 @@ export function whatsappInbound(services: WebhookServices, cache: CacheService):
           externalId: dto.externalId,
           reason: err instanceof Error ? err.message : String(err),
         });
+      } finally {
+        if (key) downloading.delete(key);
+        release();
       }
     }
 

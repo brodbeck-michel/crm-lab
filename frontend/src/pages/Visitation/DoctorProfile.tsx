@@ -6,6 +6,7 @@ import {
   DOCTOR_INTERACTION_DESCRIPTION_MAX_LENGTH,
   DOCTOR_INTERACTION_TYPES,
   DOCTOR_INTERACTION_TYPE_LABELS,
+  DOCTOR_INTERACTION_VISIT_TITLE,
   type CreateDoctorInteractionRequest,
   type Doctor,
   type DoctorInteractionType,
@@ -429,7 +430,9 @@ function InteractionItem({ interaction, onEdit, onDelete, deleting }: Interactio
     <>
       <div className="flex flex-wrap items-center justify-between gap-sm">
         <div className="flex flex-wrap items-center gap-sm">
-          <span className="font-heading text-label font-semibold text-text">{label}</span>
+          <span className="font-heading text-label font-semibold text-text">
+            {interaction.type === 'visita' ? DOCTOR_INTERACTION_VISIT_TITLE : label}
+          </span>
           <span className="text-caption tabular-nums text-neutral-600">{formatDateTime(interaction.occurredAt)}</span>
         </div>
         <div className="flex gap-sm">

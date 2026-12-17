@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-15 (CRMLAB-216: Digitalizações no clipe do Chat Interno)
+**Última atualização:** 2026-12-17 (CRMLAB-219: "Visita" no registro manual da ficha do médico)
 
 ---
 
@@ -4566,6 +4566,14 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### 🔄 CRMLAB-219 — "Visita" ao registrar interação na ficha do médico (2026-12-17, em desenvolvimento)
+
+Branch `feature/CRMLAB-219-visita-registro-manual` (D-347). O Tipo do registro manual ganha "Visita": só
+anotação na ficha, sem criar visita na Agenda e sem contar no Relatório de Visitação.
+- **Banco:** migração 080 troca o `CHECK` de `doctor_interactions.type`; nenhuma linha muda.
+- **UI:** título "Visita (registro manual)"; o filtro "Visitas" traz as da Agenda e as manuais.
+- **Falta:** validação em hml.
 
 ### ✅ CRMLAB-216 — Digitalizações no clipe do Chat Interno (2026-12-15, validado em hml)
 

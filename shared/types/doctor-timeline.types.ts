@@ -5,7 +5,7 @@
  *
  * A linha do tempo junta, na leitura, as **visitas** do médico
  * (`doctor_visits`) e os **registros lançados à mão** (`doctor_interactions`:
- * ligação, e-mail, WhatsApp). Não puxa as conversas do WhatsApp do CRM —
+ * ligação, e-mail, WhatsApp, visita — D-347). Não puxa as conversas do WhatsApp do CRM —
  * não existe ligação conversa ↔ médico (resposta 8 do épico).
  */
 import type { IsoDateTime } from './api.types.js';
@@ -14,14 +14,18 @@ import type { VisitAttachment, VisitPerson, VisitReport, VisitStatus, VisitType 
 import type { VisitPurposeRef } from './visit-purpose.types.js';
 
 /** Como o contato aconteceu (registro manual). */
-export const DOCTOR_INTERACTION_TYPES = ['ligacao', 'email', 'whatsapp'] as const;
+export const DOCTOR_INTERACTION_TYPES = ['ligacao', 'email', 'whatsapp', 'visita'] as const;
 export type DoctorInteractionType = (typeof DOCTOR_INTERACTION_TYPES)[number];
 
 export const DOCTOR_INTERACTION_TYPE_LABELS: Record<DoctorInteractionType, string> = {
   ligacao: 'Ligação',
   email: 'E-mail',
   whatsapp: 'WhatsApp',
+  visita: 'Visita',
 };
+
+/** Título da visita manual na linha do tempo: distingue da visita da Agenda (D-347). */
+export const DOCTOR_INTERACTION_VISIT_TITLE = 'Visita (registro manual)';
 
 export function isDoctorInteractionType(value: string): value is DoctorInteractionType {
   return (DOCTOR_INTERACTION_TYPES as readonly string[]).includes(value);
@@ -45,9 +49,10 @@ export const DOCTOR_TIMELINE_EXCERPT_MAX_LENGTH = 280;
 
 /**
  * Filtro do feed por tipo (CRMLAB-192, D-332): `visita` + os tipos de registro
- * manual. Vai no fio como `?types=visita,ligacao` (separado por vírgula).
+ * manual. `visita` traz as da Agenda E as registradas à mão (D-347). Vai no fio
+ * como `?types=visita,ligacao` (separado por vírgula).
  */
-export const DOCTOR_TIMELINE_FILTERS = ['visita', ...DOCTOR_INTERACTION_TYPES] as const;
+export const DOCTOR_TIMELINE_FILTERS = ['visita', 'ligacao', 'email', 'whatsapp'] as const;
 export type DoctorTimelineFilter = (typeof DOCTOR_TIMELINE_FILTERS)[number];
 
 export const DOCTOR_TIMELINE_FILTER_LABELS: Record<DoctorTimelineFilter, string> = {

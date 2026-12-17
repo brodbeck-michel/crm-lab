@@ -2195,8 +2195,8 @@ CREATE INDEX idx_doctor_visits_purpose_id ON doctor_visits(purpose_id);
 - **Backfill:** `purpose_id` = a "Visita" do próprio tenant, depois `SET NOT NULL`. Idempotente
   (`WHERE purpose_id IS NULL`, `ADD COLUMN IF NOT EXISTS`).
 
-### 38. `doctor_interactions` (migração 052 — CRMLAB-89, D-261)
-Registros de interação lançados à mão na ficha do médico (ligação, e-mail, WhatsApp). A linha do
+### 38. `doctor_interactions` (migrações 052 — CRMLAB-89, D-261 — e 080 — CRMLAB-219, D-347)
+Registros de interação lançados à mão na ficha do médico (ligação, e-mail, WhatsApp, visita). A linha do
 tempo do médico junta esta tabela com `doctor_visits` **na leitura** (`UNION ALL`); nada é copiado.
 
 ```sql
@@ -2204,7 +2204,7 @@ CREATE TABLE doctor_interactions (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id   UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   doctor_id   UUID NOT NULL REFERENCES doctors(id),             -- médico não se apaga (inativa)
-  type        VARCHAR(20) NOT NULL CHECK (type IN ('ligacao', 'email', 'whatsapp')),
+  type        VARCHAR(20) NOT NULL CHECK (type IN ('ligacao', 'email', 'whatsapp', 'visita')),
   occurred_at TIMESTAMPTZ NOT NULL,                              -- quando aconteceu (informado)
   description TEXT NOT NULL CHECK (length(trim(description)) > 0),
   created_by  UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -2225,7 +2225,9 @@ CREATE INDEX idx_doctor_interactions_updated_by ON doctor_interactions(updated_b
   milissegundos. É a precisão do ISO que volta no cursor; sem o corte, o microssegundo do
   Postgres repetiria o item na página seguinte. Na visita, `sort_at = COALESCE(check_in_at,
   scheduled_at)`.
-- Migração **única** (tabela + policy), sem backfill.
+- Migração **única** (tabela + policy), sem backfill. A 080 só troca o `CHECK` de `type`
+  (`doctor_interactions_type_check`) para aceitar `visita`; nenhuma linha muda.
+- **`visita` é anotação** (D-347): não cria linha em `doctor_visits` nem conta no relatório.
 
 ### 38a. `doctor_timeline_comments` (migração 074 — CRMLAB-192, D-332)
 Comentários nos itens da linha do tempo do médico — uma visita (`doctor_visits`) **ou** um registro

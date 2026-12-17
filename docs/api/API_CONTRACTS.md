@@ -6847,7 +6847,8 @@ Médico de outro tenant, inexistente, ou registro de **outro médico** no caminh
   "updatedAt": "2026-10-03T17:32:10.000Z"
 }
 ```
-`type`: `ligacao` · `email` · `whatsapp`. `updatedBy: null` = nunca editado.
+`type`: `ligacao` · `email` · `whatsapp` · `visita` (D-347: visita registrada à mão; não é uma
+`Visit` da Agenda e não conta no relatório de visitação). `updatedBy: null` = nunca editado.
 
 #### GET /doctors/:id/timeline
 
@@ -6889,7 +6890,8 @@ Médico de outro tenant, inexistente, ou registro de **outro médico** no caminh
 
 **Feed (CRMLAB-192, D-332)** — campos novos, todos sempre presentes:
 - `?types=visita,ligacao` — filtro por tipo: um ou mais de `visita` · `ligacao` · `email` ·
-  `whatsapp`, separados por vírgula (`DOCTOR_TIMELINE_FILTERS`). Ausente = tudo. Valor fora da lista
+  `whatsapp`, separados por vírgula (`DOCTOR_TIMELINE_FILTERS`). `visita` traz as da Agenda
+  (`kind: "visit"`) **e** os registros manuais de tipo `visita` (D-347). Ausente = tudo. Valor fora da lista
   → `VALIDATION_ERROR` (`fields.types`). Aplicado no SQL antes do cursor; o cursor de uma página só
   vale com o mesmo filtro.
 - Na visita: `report` (`{ presented, doctorFeedback, objections }`, o `VisitReport` inteiro),

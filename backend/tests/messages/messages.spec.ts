@@ -86,6 +86,7 @@ describe('POST /conversations/:id/messages', () => {
     expect(eventos[0]?.data).toEqual({
       conversationId: conversation.id,
       messageId: response.body.id,
+      fromTeam: true,
     });
     // Room = tenantId (do token), e o vizinho nao recebe nada.
     expect(eventos[0]?.userId).toBeNull();

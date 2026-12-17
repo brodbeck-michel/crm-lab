@@ -8268,3 +8268,25 @@ também a visita. A ficha já mostra as visitas da Agenda (`doctor_visits`), que
 **Impacto:** migração 080; `shared/types/doctor-timeline.types.ts`; `DoctorProfile.tsx`; testes da
 linha do tempo, do feed, da ficha e da migração. SCHEMA §38, API_CONTRACTS §13, BUSINESS_RULES §15,
 SERVICES §32, PAGES §22b.
+
+### D-348: Última mensagem enviada ao paciente no cartão da proposta (CRMLAB-217)
+**Contexto:** no follow-up as atendentes não lembram se já mandaram mensagem nem quando, e precisam
+abrir a conversa para descobrir. O estágio não prova contato (o motor de tempo move o cartão sozinho).
+**Decisão:** (Michel, 17/12/2026 — exceção à pausa do CRMLAB-212)
+1. `Proposal` ganha **`lastOutboundMessage`** (`{ sentAt, sentByName }` ou `null`): a última mensagem
+   enviada por **pessoa do laboratório** na conversa vinculada, de `messages.created_at` ≥
+   `proposals.created_at`, por qualquer caminho (cartão, Atendimento, Busca Ativa, celular).
+2. **Não contam:** automática (`automation` preenchido), de sistema, com falha (`status = 'failed'`) e
+   apagada para todos (`deleted_at`): o paciente não ficou com ela. Vale a anterior que contar.
+3. `sentByName` é quem enviou (não a dona da conversa); `null` = enviada pelo celular do laboratório,
+   e a tela escreve "Celular".
+4. **Calculado na leitura**, sem coluna nem migração: usa o índice parcial `idx_messages_human_reply`
+   (046), repetindo o predicado dele. Vale para as propostas antigas.
+5. **Tempo real:** `conversation.new_message` ganha `fromTeam: true` quando a mensagem é de pessoa do
+   laboratório. Só então o front refaz `['proposals']`/`['proposal', id]`: mensagem de paciente não
+   refaz o pipeline (D-288, limite de requisições). Falha, nova tentativa e apagamento também refazem.
+**Limite conhecido:** duas propostas na mesma conversa podem mostrar a mesma mensagem.
+**Fora:** contador, filtro "sem mensagem há X dias", entregue/lida, resposta do paciente.
+**Impacto:** sem migração. `shared/types/proposal.types.ts` e `websocket.types.ts`;
+`proposal.repository.ts`; `message.service.ts`; `ws.ts`, `ProposalCard`, `ProposalModal`.
+API_CONTRACTS §3, FRONTEND_BACKEND "Real-time", PAGES §5 e §6.

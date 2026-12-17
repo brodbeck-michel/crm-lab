@@ -22,6 +22,7 @@ import type {
   Proposal,
   ProposalDetail,
   ProposalItem,
+  ProposalLastOutboundMessage,
   ProposalReminder,
   ProposalReminderEntry,
   ProposalReminderFilter,
@@ -86,6 +87,8 @@ export interface ProposalRow {
    * UTC, D-078). Opcional: so o SELECT canonico traz.
    */
   stage_entered_at?: string | null;
+  /** `{ sentAt, sentByName }` montado no banco (CRMLAB-217, D-348). So o SELECT canonico traz. */
+  last_outbound_message?: unknown;
   /**
    * Lembrete ABERTO (CRMLAB-102, D-272) — LEFT JOIN, no maximo um por proposta
    * (indice unico parcial). `reminder_id` nulo = sem lembrete aberto.
@@ -157,6 +160,29 @@ const FROM_PROPOSAL = `
 const PATIENT_NAME = 'CASE WHEN c.id IS NULL THEN lb.patient_name ELSE c.patient_name END';
 
 /**
+ * Ultima mensagem enviada por PESSOA do laboratorio na conversa, depois da
+ * criacao da proposta (CRMLAB-217, D-348). Automatica, de sistema, com falha e
+ * apagada nao contam. `sentByName` nulo = celular do laboratorio (D-173).
+ *
+ * `sender_type = 'agent' AND automation IS NULL` repete LITERALMENTE o predicado
+ * do indice parcial `idx_messages_human_reply` (046). Subconsulta no SELECT, e
+ * nao JOIN, para rodar so nas linhas da pagina, depois do LIMIT.
+ */
+const LAST_OUTBOUND_MESSAGE = `(
+         SELECT json_build_object(
+                  'sentAt', to_char(m.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                  'sentByName', mu.name)
+           FROM messages m
+           LEFT JOIN users mu ON mu.id = m.sender_id
+          WHERE m.conversation_id = p.conversation_id
+            AND m.tenant_id = p.tenant_id
+            AND m.sender_type = 'agent' AND m.automation IS NULL
+            AND m.status <> 'failed' AND m.deleted_at IS NULL
+            AND m.created_at >= p.created_at
+          ORDER BY m.created_at DESC
+          LIMIT 1)`;
+
+/**
  * SELECT canonico. Os nomes de paciente e de autor vem por JOIN — nunca sao
  * duplicados em `proposals` (BUSINESS_RULES §5: um numero, uma origem).
  */
@@ -174,6 +200,7 @@ const SELECT_PROPOSAL = `
          (SELECT to_char(MAX(h.changed_at), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
             FROM proposal_status_history h
            WHERE h.proposal_id = p.id AND h.status = p.status) AS stage_entered_at,
+         ${LAST_OUTBOUND_MESSAGE} AS last_outbound_message,
          pr.id AS reminder_id, pr.origin AS reminder_origin,
          to_char(pr.due_date, 'YYYY-MM-DD') AS reminder_due_date, pr.note AS reminder_note,
          pr.created_by AS reminder_created_by, pru.name AS reminder_created_by_name,
@@ -183,6 +210,14 @@ const SELECT_PROPOSAL = `
     LEFT JOIN users u ON u.id = p.created_by
     LEFT JOIN users a ON a.id = p.approved_by
     LEFT JOIN doctors dr ON dr.id = p.doctor_id`;
+
+function mapLastOutboundMessage(raw: unknown): ProposalLastOutboundMessage | null {
+  const value: unknown = typeof raw === 'string' ? safeJson(raw) : raw;
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.sentAt !== 'string') return null;
+  return { sentAt: v.sentAt, sentByName: typeof v.sentByName === 'string' ? v.sentByName : null };
+}
 
 function mapOpenReminder(row: ProposalRow): ProposalReminder | null {
   if (!row.reminder_id) return null;
@@ -223,6 +258,7 @@ export function mapProposal(row: ProposalRow): Proposal {
     lisAttendantName: row.lis_attendant_name,
     stageEnteredAt: row.stage_entered_at ?? null,
     reminder: mapOpenReminder(row),
+    lastOutboundMessage: mapLastOutboundMessage(row.last_outbound_message),
   };
 }
 

@@ -2,7 +2,7 @@
 
 Arquivo de coordenação vivo. Todo agente atualiza aqui ao reivindicar, avançar ou concluir tarefas.
 
-**Última atualização:** 2026-12-17 (CRMLAB-219: "Visita" no registro manual da ficha do médico)
+**Última atualização:** 2026-12-17 (CRMLAB-217: última mensagem enviada no cartão da proposta)
 
 ---
 
@@ -4574,6 +4574,12 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
 - Teste `lis-sync.spec.ts` (72380): grava requisição/médico, mantém o total, e a rodada seguinte não
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
+
+### 🔄 CRMLAB-217 — Última mensagem enviada no cartão da proposta (2026-12-17, em desenvolvimento)
+
+Branch `feature/CRMLAB-217-ultima-mensagem-cartao` (D-348). Cartão e modal mostram "Última msg: 12/12
+14:32 · Ana" ou "Nenhuma mensagem enviada". Calculado na leitura, sem migração; atualiza pelo WS.
+- **Falta:** validação em hml.
 
 ### 🔄 CRMLAB-219 — "Visita" ao registrar interação na ficha do médico (2026-12-17, em desenvolvimento)
 

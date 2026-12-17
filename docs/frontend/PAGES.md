@@ -638,6 +638,10 @@ nunca "sem permissão" (não vazar existência).
   (`isReminderDue(proposal.reminder, agora)`, dia de Brasília) leva o `Chip tone="attention"`
   "Lembrete". O aviso chega pelo WS `proposal.reminder_due` como toast. Clicar no cartão abre o
   modal, onde fica o painel do desfecho.
+- **Última mensagem (CRMLAB-217, D-348, `LastMessageLine`):** todo cartão com conversa vinculada
+  (kanban, lista e ficha do contato) mostra em `text-caption` "Última msg: 12/12 14:32 · Ana"
+  (`lastOutboundMessage`, horário de Brasília; `sentByName` nulo = "Celular") ou "Nenhuma mensagem
+  enviada". Sem conversa, a linha não aparece. Atualiza sozinha pelo WS, sem recarregar.
 - **Filtro "Com lembrete" (D-272):** `Toggle` nos filtros que envia `?reminder=due` — só os
   cartões com o selo.
 - Todo cartão clicável → Modal da Proposta
@@ -692,7 +696,8 @@ nunca "sem permissão" (não vazar existência).
 - **Enviar mensagem (CRMLAB-100, D-270):** botão secundário "Enviar mensagem" à direita do número
   da proposta, em todo estágio. Com conversa vinculada fecha o modal e abre
   `/attendance?conversationId=<id>` (sem rascunho, sem mudar estágio); sem conversa fica
-  desabilitado com a dica "Proposta sem conversa vinculada"
+  desabilitado com a dica "Proposta sem conversa vinculada". Ao lado do botão, a mesma linha
+  "Última msg: …" / "Nenhuma mensagem enviada" do cartão (CRMLAB-217, D-348)
 - **Lembrete de contato (CRMLAB-102, D-272, `ReminderPanel`):** bloco "Lembrete de contato" logo
   antes do histórico, só com a proposta aberta e para quem pode (responsável/fila comum, gestor,
   admin). Sem lembrete aberto: [Agendar lembrete] abre `Input type="date"` (de hoje em diante) +

@@ -141,6 +141,13 @@ export interface ProposalItem {
   priceSource: 'insurance' | 'private';
 }
 
+/** Última mensagem enviada por pessoa do laboratório na conversa da proposta (CRMLAB-217, D-348). */
+export interface ProposalLastOutboundMessage {
+  sentAt: IsoDateTime;
+  /** Quem enviou. `null` = pelo celular do laboratório. */
+  sentByName: string | null;
+}
+
 /** Proposta na listagem / pipeline. */
 export interface Proposal {
   id: string;
@@ -204,6 +211,12 @@ export interface Proposal {
    * tipo (campo novo), sempre presente na resposta. Vencido = `isReminderDue`.
    */
   reminder?: ProposalReminder | null;
+  /**
+   * Última mensagem enviada ao paciente depois da criação da proposta
+   * (CRMLAB-217, D-348). `null` = nenhuma, ou sem conversa vinculada.
+   * Opcional no tipo (campo novo), sempre presente na resposta.
+   */
+  lastOutboundMessage?: ProposalLastOutboundMessage | null;
 }
 
 export interface ProposalStageHistoryEntry {

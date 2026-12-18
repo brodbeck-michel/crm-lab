@@ -129,7 +129,7 @@ describe('ws — evento invalida a query certa', () => {
   });
 
   // CRMLAB-66/D-223: reação, edição ou apagamento refaz a conversa como mensagem nova.
-  it('conversation.message_updated → ["conversations"] + ["conversation", id]', () => {
+  it('conversation.message_updated → ["conversations"] + ["conversation", id] + propostas (D-348)', () => {
     const client = build();
     client.connect();
     socket(0).emitMessage({
@@ -137,7 +137,12 @@ describe('ws — evento invalida a query certa', () => {
       data: { conversationId: 'c-9', messageId: 'm-9' },
     });
 
-    expect(keysPassed()).toEqual([queryScopes.conversations, queryKeys.conversation('c-9')]);
+    expect(keysPassed()).toEqual([
+      queryScopes.proposals,
+      queryScopes.proposal,
+      queryScopes.conversations,
+      queryKeys.conversation('c-9'),
+    ]);
   });
 
   // CRMLAB-117/D-282: a autora editou/apagou no chat interno — canais + mensagens do canal.

@@ -66,6 +66,17 @@ describe('ProposalCard', () => {
     expect(screen.getByText('Novo orçamento')).toBeInTheDocument();
   });
 
+  it('mostra a última mensagem enviada ao paciente (CRMLAB-217)', () => {
+    render(
+      <ProposalCard
+        proposal={buildProposal({
+          lastOutboundMessage: { sentAt: '2026-12-12T17:32:00.000Z', sentByName: 'Ana' },
+        })}
+      />,
+    );
+    expect(screen.getByText('Última msg: 12/12 14:32 · Ana')).toBeInTheDocument();
+  });
+
   it('proposta do CRM não mostra nada de Bitlab', () => {
     render(<ProposalCard proposal={buildProposal({ status: 'novo_contato', closedAt: null })} />);
     expect(screen.queryByText('Bitlab')).not.toBeInTheDocument();
@@ -82,6 +93,7 @@ describe('ProposalCard de origem Bitlab', () => {
     expect(screen.getByText(/Orç\. LIS 5001/)).toHaveTextContent('Orç. LIS 5001 · 20/09/2026');
     expect(screen.getByText('MARIA SOUZA')).toBeInTheDocument();
     expect(screen.getByText('Sem conversa vinculada')).toBeInTheDocument();
+    expect(screen.queryByText('Nenhuma mensagem enviada')).not.toBeInTheDocument();
     expect(screen.queryByText('Pré-cadastro feito')).not.toBeInTheDocument();
   });
 

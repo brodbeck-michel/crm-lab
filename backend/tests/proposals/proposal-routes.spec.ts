@@ -65,6 +65,8 @@ const DETAIL_KEYS = [
   // CRMLAB-188 (D-328)
   'doctorId',
   'doctorName',
+  // CRMLAB-217 (D-348)
+  'lastOutboundMessage',
 ].sort();
 
 describe('/api/v1/proposals', () => {

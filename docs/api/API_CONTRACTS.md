@@ -2674,6 +2674,15 @@ Vencido = `isReminderDue(reminder, agora)` — o selo "Lembrete" do cartão.
 proposta entrou no estágio atual (a última linha de `history` com esse estágio), ISO 8601 UTC;
 `null` se não houver linha. É o relógio do motor de tempo (D-205) e do selo "Parado há N h".
 
+**`lastOutboundMessage` (CRMLAB-217, D-348)** — opcional no tipo, sempre presente na resposta (lista e
+detalhe): a última mensagem enviada por pessoa do laboratório na conversa vinculada, depois da
+criação da proposta, ou `null` (nenhuma, ou proposta sem conversa):
+```json
+"lastOutboundMessage": { "sentAt": "2026-12-12T17:32:00.000Z", "sentByName": "Ana" }
+```
+`sentByName: null` = enviada pelo celular do laboratório. Automática, de sistema, com falha e apagada
+não contam.
+
 `proposalNumber` é sequencial **POR TENANT** (não global), gerado no servidor em `POST
 /proposals` — o cliente nunca envia. Serve para rastreamento citável por telefone/WhatsApp
 (o UUID de `id` não é citável); a UI formata como `#000123` (`formatProposalNumber` em

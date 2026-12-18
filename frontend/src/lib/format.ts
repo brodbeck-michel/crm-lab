@@ -127,6 +127,21 @@ export function formatDateTime(iso: string): string {
   return DATE_TIME.format(date).replace(',', '');
 }
 
+const DAY_TIME_BRASILIA = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+});
+
+/** Dia e hora curtos, sempre no horário de Brasília: `12/12 14:32` (CRMLAB-217). */
+export function formatDayTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return DAY_TIME_BRASILIA.format(date).replace(',', '');
+}
+
 /**
  * Data SEM hora (`IsoDate`, `YYYY-MM-DD`) → `DD/MM/AAAA`.
  *

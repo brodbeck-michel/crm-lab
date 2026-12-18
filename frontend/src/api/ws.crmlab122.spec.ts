@@ -216,3 +216,43 @@ describe('polling pausa com a aba em segundo plano', () => {
     unsubscribe();
   });
 });
+
+// CRMLAB-217/D-348: a "última mensagem" do cartão, sem refazer o pipeline a cada mensagem do paciente.
+describe('ws — última mensagem nas propostas', () => {
+  const pipeline = queryKeys.proposals({ limit: 100 });
+  const byConversation = queryKeys.proposals({ conversationId: 'c-1' });
+  const detail = queryKeys.proposal('p-1');
+
+  async function afterEvent(event: unknown): Promise<number[]> {
+    [pipeline, byConversation, detail].forEach((key) => observe(key));
+    await vi.advanceTimersByTimeAsync(0);
+    const client = createWsClient({
+      queryClient,
+      url: 'ws://t',
+      socketFactory: () => new FakeSocket(),
+    });
+    client.connect();
+    FakeSocket.last?.emit(event);
+    await vi.advanceTimersByTimeAsync(0);
+    client.disconnect();
+    return [pipeline, byConversation, detail].map((key) => count(key) - 1);
+  }
+
+  const ids = { conversationId: 'c-1', messageId: 'm-1' };
+
+  it.each([
+    ['enviada pela equipe', { event: 'conversation.new_message', data: { ...ids, fromTeam: true } }],
+    ['apagada ou editada', { event: 'conversation.message_updated', data: ids }],
+    ['envio falhou', { event: 'message.status_updated', data: { ...ids, status: 'failed' } }],
+    ['nova tentativa', { event: 'message.status_updated', data: { ...ids, status: 'pending' } }],
+  ])('%s: refaz pipeline e detalhe, não a lista do Atendimento', async (_name, event) => {
+    expect(await afterEvent(event)).toEqual([1, 0, 1]);
+  });
+
+  it.each([
+    ['mensagem do paciente', { event: 'conversation.new_message', data: ids }],
+    ['tique de lida', { event: 'message.status_updated', data: { ...ids, status: 'read' } }],
+  ])('%s: não refaz propostas', async (_name, event) => {
+    expect(await afterEvent(event)).toEqual([0, 0, 0]);
+  });
+});

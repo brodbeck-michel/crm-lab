@@ -13,6 +13,7 @@ import { Chip } from '@/components/ui/Chip';
 import { MoneyDisplay } from '@/components/shared/MoneyDisplay';
 import { formatIsoDay } from '@/lib/format';
 import { cn } from '@/components/ui';
+import { LastMessageLine } from './LastMessageLine';
 import { STAGE_TONES } from './stageTone';
 
 /** Prefixo do tipo que carrega o estagio de origem (ver `onDragStart`). */
@@ -110,6 +111,12 @@ export default function ProposalCard({
         <MoneyDisplay value={proposal.totalPrice} variant="full" />
         <span className="text-caption text-neutral-600 flex-shrink-0">{daysOpen}d</span>
       </div>
+
+      {proposal.conversationId !== null && (
+        <div className="mb-sm">
+          <LastMessageLine proposal={proposal} />
+        </div>
+      )}
 
       <div className="flex justify-between items-center">
         <div className="flex items-center gap-xs flex-wrap">

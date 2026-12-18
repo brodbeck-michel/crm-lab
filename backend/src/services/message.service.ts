@@ -590,7 +590,7 @@ export class MessageService {
       attributedTo: participant?.ownerId ?? null,
       template: template ? { ...template.info, variables: template.variables } : null,
     });
-    this.emitNewMessage(tenantId, conversationId, message.id);
+    this.emitNewMessage(tenantId, conversationId, message.id, { fromTeam: true });
 
     // Canal `direct`/`web` nao tem gateway externo: nada a enviar.
     if (!this.whatsapp || conversation.channel !== 'whatsapp') return message;
@@ -664,7 +664,7 @@ export class MessageService {
       quotedExternalId: quote?.externalMessageId ?? null,
       attributedTo: participant?.ownerId ?? null,
     });
-    this.emitNewMessage(tenantId, conversationId, message.id);
+    this.emitNewMessage(tenantId, conversationId, message.id, { fromTeam: true });
 
     if (!this.whatsapp || conversation.channel !== 'whatsapp') return message;
 
@@ -859,7 +859,7 @@ export class MessageService {
         quotedExternalId: dto.quotedExternalId ?? null,
         metadata: dto.metadata ?? null,
       });
-      this.emitNewMessage(tenantId, conversationId, message.id);
+      this.emitNewMessage(tenantId, conversationId, message.id, { fromTeam: true });
       return message;
     } catch (err) {
       // Reentrega concorrente, ou o envio do CRM gravou o id entre a ultima
@@ -915,7 +915,7 @@ export class MessageService {
         conversationId,
         messageId: message.id,
       });
-      this.emitNewMessage(tenantId, conversationId, message.id);
+      this.emitNewMessage(tenantId, conversationId, message.id, { fromTeam: true });
     }
     // pending -> sent (D-225): as OUTRAS abas so sabem pelo WS.
     this.emitStatusUpdated(tenantId, conversationId, message.id, 'sent');
@@ -1534,8 +1534,18 @@ export class MessageService {
    * Room = tenantId, SEMPRE. Emitir para outra room seria vazar a existencia de
    * uma conversa para um laboratorio que nao e o dono dela.
    */
-  private emitNewMessage(tenantId: string, conversationId: string, messageId: string): void {
-    this.wsHub.emitToTenant(tenantId, 'conversation.new_message', { conversationId, messageId });
+  private emitNewMessage(
+    tenantId: string,
+    conversationId: string,
+    messageId: string,
+    /** Mensagem de pessoa do laboratorio: muda a "ultima mensagem" das propostas (D-348). */
+    extra: { fromTeam?: true } = {},
+  ): void {
+    this.wsHub.emitToTenant(tenantId, 'conversation.new_message', {
+      conversationId,
+      messageId,
+      ...extra,
+    });
   }
 
   /** Reacao/edicao/apagamento (D-223) — nunca `new_message`, que conta como nova. */

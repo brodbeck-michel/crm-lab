@@ -24,7 +24,11 @@ export type WsEventName =
   | 'user.presence_changed';
 
 export interface WsEventPayloads {
-  'conversation.new_message': { conversationId: string; messageId: string };
+  /**
+   * `fromTeam` so quando a mensagem e de PESSOA do laboratorio (CRM ou celular):
+   * e o que muda a "ultima mensagem" das propostas (CRMLAB-217, D-348).
+   */
+  'conversation.new_message': { conversationId: string; messageId: string; fromTeam?: true };
   /**
    * Reacao, edicao ou apagamento de uma mensagem que ja existia (CRMLAB-66, D-223).
    * Separado de `new_message` de proposito: nao e mensagem nova (sem aviso/som/badge).

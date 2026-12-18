@@ -3,6 +3,7 @@ import {
   WS_CLOSE_TOO_MANY_SOCKETS,
   WS_CLOSE_UNAUTHORIZED,
   formatStaleDuration,
+  type ListProposalsQuery,
   type WsEvent,
   type WsEventName,
   type WsEventPayloads,
@@ -140,6 +141,22 @@ export function parseWsEvent(raw: unknown): WsEvent | null {
   }
 }
 
+/**
+ * Propostas que mostram a "última mensagem" (CRMLAB-217, D-348): pipeline, ficha
+ * do contato e modal. As listas do Atendimento (por conversa e "sem conversa")
+ * não mostram — ficam fora para não gastar requisição a cada envio (D-288).
+ */
+function invalidateLastMessage(queryClient: WsQueryInvalidator): void {
+  void queryClient.invalidateQueries({
+    queryKey: queryScopes.proposals,
+    predicate: ({ queryKey: [, filters] }) => {
+      const f = (filters ?? {}) as ListProposalsQuery;
+      return !f.conversationId && !f.withoutConversation;
+    },
+  });
+  void queryClient.invalidateQueries({ queryKey: queryScopes.proposal });
+}
+
 export type WsToastTone = 'positive' | 'attention';
 
 /**
@@ -159,7 +176,11 @@ export function applyWsEvent(
     // contar como mensagem nova (o aviso do CRMLAB-72 escuta só `new_message`).
     case 'conversation.message_updated':
     case 'conversation.new_message': {
-      const data = event.data as { conversationId: string };
+      const data = event.data as WsEventPayloads['conversation.new_message'];
+      // Enviada por pessoa do laboratório, ou apagada/editada: a última mudou (D-348).
+      if (data.fromTeam || name === 'conversation.message_updated') {
+        invalidateLastMessage(queryClient);
+      }
       // CRMLAB-122: o contador fica FORA desta invalidação — ele é refeito logo
       // abaixo, depois do detalhe. Antes saía duas vezes por mensagem.
       void queryClient.invalidateQueries({
@@ -182,6 +203,8 @@ export function applyWsEvent(
     case 'message.status_updated': {
       const data = event.data as WsEventPayloads['message.status_updated'];
       void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(data.conversationId) });
+      // Envio que falhou não conta; a nova tentativa volta a contar (D-348).
+      if (data.status === 'failed' || data.status === 'pending') invalidateLastMessage(queryClient);
       return;
     }
 

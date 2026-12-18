@@ -24,6 +24,7 @@ import DiscountSection from './DiscountSection';
 import ApprovalAlert from './ApprovalAlert';
 import StageHistory from './StageHistory';
 import ActionsRow from './ActionsRow';
+import { LastMessageLine } from './LastMessageLine';
 import LostReasonForm from './LostReasonForm';
 import LisReferenceSection from './LisReferenceSection';
 import ResponsibleField from './ResponsibleField';
@@ -197,15 +198,18 @@ export default function ProposalModal({ proposalId, onClose }: ProposalModalProp
               </p>
               {fromBitlab && <Chip tone="inactive">Bitlab</Chip>}
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleOpenConversation}
-              disabled={!hasConversation}
-              title={hasConversation ? undefined : 'Proposta sem conversa vinculada'}
-            >
-              Enviar mensagem
-            </Button>
+            <div className="flex items-center justify-end gap-sm">
+              <LastMessageLine proposal={proposal} />
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleOpenConversation}
+                disabled={!hasConversation}
+                title={hasConversation ? undefined : 'Proposta sem conversa vinculada'}
+              >
+                Enviar mensagem
+              </Button>
+            </div>
           </div>
 
           {fromBitlab && (

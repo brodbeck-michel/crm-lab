@@ -4575,11 +4575,13 @@ médico nunca eram gravados e a linha voltava como "atrasada" a cada 30 s (orç.
   reprocessa.
 - Pendente após o deploy: reler pelo Bitlab os 36 orçamentos afetados em prod.
 
-### 🔄 CRMLAB-217 — Última mensagem enviada no cartão da proposta (2026-12-17, em desenvolvimento)
+### 🔄 CRMLAB-217 — Última mensagem enviada no cartão da proposta (2026-12-17, validado em hml)
 
 Branch `feature/CRMLAB-217-ultima-mensagem-cartao` (D-348). Cartão e modal mostram "Última msg: 12/12
 14:32 · Ana" ou "Nenhuma mensagem enviada". Calculado na leitura, sem migração; atualiza pelo WS.
-- **Falta:** validação em hml.
+- **17/12:** validado pelo Michel em hml (`hml-66abfc7`) numa conversa de Ligação. Mensagem com falha
+  (WhatsApp desligado na hml) corretamente não conta. PR #197.
+- **Falta:** produção (v1.61.0), combinada para 18/12.
 
 ### 🔄 CRMLAB-219 — "Visita" ao registrar interação na ficha do médico (2026-12-17, em desenvolvimento)
 
